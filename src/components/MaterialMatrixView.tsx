@@ -201,14 +201,14 @@ export const MaterialMatrixView: React.FC<MaterialMatrixViewProps> = ({
     'w-full px-3 py-2 border border-[#DCE1EC] dark:border-[#394156] rounded-xl bg-white dark:bg-[#171A21] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#1A56DB] dark:focus:border-[#82B1FF] transition-colors';
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-8">
+    <div className="mt-6">
       <div className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-[#DCE1EC] dark:border-[#2E3444]">
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
             材质、表面处理与硬度匹配规范
           </h1>
           <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400 max-w-2xl">
-            审图引擎在解析标题栏与图面注释后，将依据此规范表自动校验材质与表处/硬度要求是否匹配。修改后即时生效并本地保存。
+            审图引擎在解析标题栏与图面注释后，将依据此规范表自动校验材质与表处/硬度要求是否匹配。修改后保存到服务器并立即生效，仅管理员可查看和修改。
           </p>
         </div>
         <div className="flex items-center gap-2.5 shrink-0">
@@ -463,6 +463,11 @@ export const MaterialMatrixView: React.FC<MaterialMatrixViewProps> = ({
                   >
                     <td className="py-3.5 px-4 align-top font-mono font-semibold text-slate-900 dark:text-slate-100 break-words">
                       {rule.materialCode}
+                      {rule.pendingSetup && (
+                        <span className="ml-2 align-middle inline-block rounded-full bg-[#FFE8CC] dark:bg-[#4A2E0B] px-2 py-0.5 font-sans text-[11px] font-bold text-[#8A4300] dark:text-[#FFC27A]">
+                          待管理员设置
+                        </span>
+                      )}
                     </td>
                     <td className="py-3.5 px-4 align-top font-mono text-slate-500 dark:text-slate-400 break-words leading-relaxed">
                       {rule.aliases.join(' · ')}

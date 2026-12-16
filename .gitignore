@@ -9,3 +9,5 @@ coverage/
 !.env.example
 public/assets/aistudio/
 
+# 管理员保存的审图规则（含企业工艺规范，不入库）
+data/

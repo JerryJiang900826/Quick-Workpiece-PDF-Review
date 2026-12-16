@@ -76,6 +76,31 @@ export async function renderPdfToPng(
   };
 }
 
+/** 队列缩略图：低分辨率 JPEG，仅用于队列卡片预览（V2.0.0） */
+export async function renderPdfThumbnail(pdfBytes: Uint8Array, targetLongSide = 320): Promise<string> {
+  const copy = new Uint8Array(pdfBytes.length);
+  copy.set(pdfBytes);
+  const loadingTask = pdfjsLib.getDocument({ data: copy });
+  try {
+    const pdfDoc = await loadingTask.promise;
+    const page = await pdfDoc.getPage(1);
+    const base = page.getViewport({ scale: 1 });
+    const scale = targetLongSide / Math.max(base.width, base.height);
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(viewport.width));
+    canvas.height = Math.max(1, Math.round(viewport.height));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('无法初始化 Canvas');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, canvas, viewport }).promise;
+    return canvas.toDataURL('image/jpeg', 0.7);
+  } finally {
+    await loadingTask.destroy();
+  }
+}
+
 export function downloadAuditReportJson(report: AuditReport): void {
   const blob = new Blob([JSON.stringify(report, null, 2)], {
     type: 'application/json;charset=utf-8',

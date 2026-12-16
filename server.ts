@@ -1,15 +1,13 @@
 import 'dotenv/config';
-import express from 'express';
+import express, { NextFunction, Request, Response } from 'express';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import {
+  AuditCheckItem,
   AuditRequestPayload,
-  CoreModuleConfig,
-  CustomAuditRule,
   DrawingExtractionResult,
-  MaterialRule,
   PartCategory,
 } from './src/shared/auditTypes';
 import {
@@ -19,6 +17,19 @@ import {
   DEFAULT_MATERIAL_RULES,
   evaluateAuditReport,
 } from './src/shared/ruleEngine';
+import {
+  ADMIN_TOKEN_TTL_MS,
+  clearLoginFailures,
+  extractBearerToken,
+  isAdminConfigured,
+  isLoginLocked,
+  issueAdminToken,
+  recordLoginFailure,
+  verifyAdminPassword,
+  verifyAdminToken,
+} from './src/server/adminAuth';
+import { loadRules, RulesValidationError, saveRules } from './src/server/rulesStore';
+import { APP_VERSION } from './src/version';
 import { AuditApiError, extractDrawingWithGemini } from './src/server/geminiAudit';
 import { analyzePdfVectorCenterlines } from './src/server/pdfVectorCenterline';
 
@@ -33,19 +44,84 @@ async function bootstrap() {
 
   app.use(express.json({ limit: '30mb' }));
 
+  if (!isAdminConfigured()) {
+    console.warn('[图审智检] 未配置 ADMIN_PASSWORD：管理后台（查看/修改审图规则）不可用。请在 .env 中设置后重启。');
+  }
+
+  // 管理员鉴权中间件：规则的查看与修改只对管理员开放
+  const requireAdmin = (req: Request, res: Response, next: NextFunction) => {
+    if (!isAdminConfigured()) {
+      res.status(503).json({ error: '服务端未配置 ADMIN_PASSWORD，管理后台不可用。' });
+      return;
+    }
+    if (!verifyAdminToken(extractBearerToken(req.headers.authorization))) {
+      res.status(401).json({ error: '需要管理员登录，或登录已过期。' });
+      return;
+    }
+    next();
+  };
+
   // Health check endpoint
   app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,
       service: 'mech-drawing-audit-engine',
+      version: APP_VERSION,
       timestamp: new Date().toISOString(),
     });
   });
 
+  // ---- 管理员登录 / 会话 / 规则读写（V2.0.0） ----
+  app.post('/api/admin/login', (req, res) => {
+    if (!isAdminConfigured()) {
+      res.status(503).json({ error: '服务端未配置 ADMIN_PASSWORD，管理后台不可用。' });
+      return;
+    }
+    const ipKey = req.ip || 'unknown';
+    if (isLoginLocked(ipKey)) {
+      res.status(429).json({ error: '登录失败次数过多，请 10 分钟后再试。' });
+      return;
+    }
+    if (!verifyAdminPassword((req.body as { password?: unknown })?.password)) {
+      recordLoginFailure(ipKey);
+      res.status(401).json({ error: '管理员口令不正确。' });
+      return;
+    }
+    clearLoginFailures(ipKey);
+    const { token, expiresAt } = issueAdminToken();
+    res.json({ token, expiresAt, ttlMs: ADMIN_TOKEN_TTL_MS });
+  });
+
+  app.get('/api/admin/session', requireAdmin, (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  app.get('/api/rules', requireAdmin, (_req, res) => {
+    try {
+      res.json(loadRules());
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || '读取规则失败。' });
+    }
+  });
+
+  app.put('/api/rules', requireAdmin, (req, res) => {
+    try {
+      const { materialRules, coreModuleConfigs, customRules } = (req.body || {}) as Record<string, unknown>;
+      res.json(saveRules({ materialRules, coreModuleConfigs, customRules }));
+    } catch (err: any) {
+      if (err instanceof RulesValidationError) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      console.error('[PUT /api/rules] Error:', err);
+      res.status(500).json({ error: err?.message || '保存规则失败。' });
+    }
+  });
+
   // Extensible Audit Rule Registry & Integration Schema endpoint (Requirement 6)
-  app.get('/api/rules/schema', (_req, res) => {
+  app.get('/api/rules/schema', requireAdmin, (_req, res) => {
     res.json({
-      apiVersion: '1.0',
+      apiVersion: '2.0',
       endpoints: {
         audit: {
           method: 'POST',
@@ -109,18 +185,8 @@ async function bootstrap() {
 
       const auditMode = body.auditMode === 'strict' ? 'strict' : 'standard';
 
-      const materialRules: MaterialRule[] =
-        Array.isArray(body.materialRules) && body.materialRules.length > 0
-          ? body.materialRules
-          : DEFAULT_MATERIAL_RULES;
-
-      const customRules: CustomAuditRule[] = Array.isArray(body.customRules)
-        ? body.customRules
-        : [];
-
-      const coreModuleConfigs: CoreModuleConfig[] | undefined = Array.isArray(body.coreModuleConfigs)
-        ? body.coreModuleConfigs
-        : undefined;
+      // V2.0.0：规则一律取服务端保存的版本，忽略请求里携带的规则，避免绕过管理员权限
+      const { materialRules, customRules, coreModuleConfigs } = loadRules();
 
       const enabledCustomRules = customRules.filter((r) => r.enabled);
       const pdfBytes = new Uint8Array(Buffer.from(cleanPdfBase64, 'base64'));
@@ -175,17 +241,13 @@ async function bootstrap() {
         requestedCategory,
         auditMode,
         extraction,
-        materialRules,
-        customRules,
-        coreModuleConfigs,
+        preserveManualChecks,
       } = req.body as {
         fileName?: string;
         requestedCategory?: PartCategory;
         auditMode?: 'strict' | 'standard';
         extraction?: DrawingExtractionResult;
-        materialRules?: MaterialRule[];
-        customRules?: CustomAuditRule[];
-        coreModuleConfigs?: CoreModuleConfig[];
+        preserveManualChecks?: AuditCheckItem[];
       };
 
       if (!extraction || !extraction.titleBlock) {
@@ -193,17 +255,16 @@ async function bootstrap() {
         return;
       }
 
+      const rules = loadRules();
       const report = evaluateAuditReport({
         fileName: fileName || 'drawing.pdf',
         requestedCategory: requestedCategory || 'auto',
         auditMode: auditMode === 'strict' ? 'strict' : 'standard',
         extraction,
-        materialRules:
-          Array.isArray(materialRules) && materialRules.length > 0
-            ? materialRules
-            : DEFAULT_MATERIAL_RULES,
-        customRules: Array.isArray(customRules) ? customRules : [],
-        coreModuleConfigs: Array.isArray(coreModuleConfigs) ? coreModuleConfigs : undefined,
+        materialRules: rules.materialRules,
+        customRules: rules.customRules,
+        coreModuleConfigs: rules.coreModuleConfigs,
+        preserveManualChecks: Array.isArray(preserveManualChecks) ? preserveManualChecks : undefined,
       });
 
       res.json(report);

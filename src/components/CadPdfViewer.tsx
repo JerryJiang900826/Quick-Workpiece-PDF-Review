@@ -6,8 +6,6 @@ import {
   FileText,
   Loader2,
   Maximize2,
-  Play,
-  RefreshCw,
   SquarePen,
   X,
   ZoomIn,
@@ -46,7 +44,6 @@ interface CadPdfViewerProps {
   auditMode: AuditMode;
   onAuditModeChange: (mode: AuditMode) => void;
   isAuditing: boolean;
-  onRunAudit: () => void;
   report: AuditReport | null;
   activeCheckId: string | null;
   onSelectCheckId: (id: string | null) => void;
@@ -99,7 +96,6 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
   auditMode,
   onAuditModeChange,
   isAuditing,
-  onRunAudit,
   report,
   activeCheckId,
   onSelectCheckId,
@@ -131,7 +127,7 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
     if (!el || typeof ResizeObserver === 'undefined') return;
     const update = () => {
       setViewportSize({
-        w: Math.max(320, Math.floor(el.clientWidth - 48)),
+        w: Math.max(320, Math.floor(el.clientWidth - 160)),
         h: Math.max(220, Math.floor(el.clientHeight - 48)),
       });
     };
@@ -294,200 +290,119 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
     : 0;
 
   return (
-    <div className="flex flex-col h-full min-w-0 bg-white dark:bg-[#171A21]">
-      {/* Material Design 3 Compact Workspace Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 border-b border-[#DCE1EC] dark:border-[#2E3444] bg-white dark:bg-[#171A21] shrink-0">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate max-w-[180px] font-mono">
-            {fileName || '未选择图纸'}
-          </div>
-
-          <span className="text-slate-300 dark:text-slate-700 select-none" aria-hidden="true">
-            |
+    <div className="flex flex-col h-full min-w-0 bg-[#141E33] text-white">
+      {/* V2.0.0 顶部状态条：文件名 + 零件类型 + 审核等级 + 图面显示 */}
+      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2.5 px-4 pt-3.5 pb-2 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="w-11 h-11 rounded-[15px] bg-[#FFD21F]/15 text-[#FFD21F] flex items-center justify-center shrink-0">
+            <FileText className="w-6 h-6" />
           </span>
-
-          {/* Part Type M3 Segmented Selector */}
-          <div className="flex items-center gap-0.5 bg-[#EEF1F8] dark:bg-[#1D212B] p-0.5 rounded-xl border border-[#DCE1EC]/80 dark:border-[#2E3444]">
-            {(['auto', 'lathe', 'cnc', 'sheet_metal'] as PartCategory[]).map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => onPartCategoryChange(cat)}
-                className={`m3-interactive px-2.5 py-1 text-xs font-medium rounded-lg whitespace-nowrap shrink-0 cursor-pointer ${
-                  partCategory === cat
-                    ? 'bg-white dark:bg-[#2A3142] text-slate-900 dark:text-slate-100 m3-elev-1'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
-              >
-                {PART_CATEGORY_LABELS[cat]}
-              </button>
-            ))}
-          </div>
-
-          {/* Audit Level Toggle: 标准审核 (默认) / 高级审核 */}
-          <div className="flex items-center gap-0.5 bg-[#EEF1F8] dark:bg-[#1D212B] p-0.5 rounded-xl border border-[#DCE1EC]/80 dark:border-[#2E3444]">
-            {(['standard', 'strict'] as AuditMode[]).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => onAuditModeChange(mode)}
-                className={`m3-interactive px-2.5 py-1 text-xs font-medium rounded-lg whitespace-nowrap shrink-0 cursor-pointer ${
-                  auditMode === mode
-                    ? mode === 'strict'
-                      ? 'bg-[#1A56DB] dark:bg-[#3B76F6] text-white m3-elev-1'
-                      : 'bg-white dark:bg-[#2A3142] text-slate-900 dark:text-slate-100 m3-elev-1'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
-              >
-                {AUDIT_MODE_LABELS[mode]}
-              </button>
-            ))}
+          <div className="min-w-0">
+            <div className="text-base font-bold leading-[22px] text-white truncate max-w-[260px] font-mono" title={fileName ?? undefined}>
+              {fileName || '未选择图纸'}
+            </div>
+            <div className="text-xs leading-4 text-[#9AA7C2]">
+              {fileName ? (report ? '已审核' : '待审核') : '请在上方队列选择图纸'}
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {renderedPage && renderedPage.pageCount > 1 && (
-            <div className="flex items-center gap-1 border border-[#DCE1EC] dark:border-[#2E3444] bg-white dark:bg-[#1D212B] rounded-xl px-1.5 py-1 text-xs text-slate-700 dark:text-slate-200 font-mono tabular-nums">
-              <button
-                type="button"
-                disabled={renderedPage.pageNumber <= 1}
-                onClick={() => onPageChange(renderedPage.pageNumber - 1)}
-                className="p-0.5 hover:text-slate-900 dark:hover:text-white disabled:opacity-35 cursor-pointer"
-                aria-label="上一页"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              <span className="px-1">
-                {renderedPage.pageNumber}/{renderedPage.pageCount}
-              </span>
-              <button
-                type="button"
-                disabled={renderedPage.pageNumber >= renderedPage.pageCount}
-                onClick={() => onPageChange(renderedPage.pageNumber + 1)}
-                className="p-0.5 hover:text-slate-900 dark:hover:text-white disabled:opacity-35 cursor-pointer"
-                aria-label="下一页"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
+        <div className="flex-1" />
 
-          {/* Manual Box Annotation Mode Toggle */}
-          <button
-            type="button"
-            disabled={!renderedPage || isRenderingPdf}
-            onClick={() => {
-              setIsDrawMode((v) => !v);
-              setPendingBox(null);
-              setDrawingBox(null);
-            }}
-            className={`m3-interactive inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-xl border whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 ${
-              isDrawMode
-                ? 'border-red-600 bg-red-600 text-white m3-elev-1'
-                : 'border-[#DCE1EC] dark:border-[#2E3444] bg-white dark:bg-[#1D212B] text-slate-700 dark:text-slate-200 hover:bg-[#EEF1F8] dark:hover:bg-[#262B38]'
-            }`}
-            title="开启后可在图面上拖拽圈选并添加人工批注"
-          >
-            <SquarePen className="w-3.5 h-3.5" />
-            <span>{isDrawMode ? '退出圈选' : '手动圈选'}</span>
-          </button>
+        <div role="group" aria-label="零件类型" className="flex gap-1 p-1 rounded-2xl bg-white/10">
+          {(['auto', 'lathe', 'cnc', 'sheet_metal'] as PartCategory[]).map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              aria-pressed={partCategory === cat}
+              onClick={() => onPartCategoryChange(cat)}
+              className={`px-3 py-1.5 rounded-xl text-[13px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                partCategory === cat ? 'bg-[#2D5BFF] text-white' : 'text-[#B8C3DA] hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              {PART_CATEGORY_LABELS[cat]}
+            </button>
+          ))}
+        </div>
 
-          {/* Overlay Mode Selector */}
-          {report && (
-            <div className="flex items-center gap-0.5 bg-[#EEF1F8] dark:bg-[#1D212B] p-0.5 rounded-xl border border-[#DCE1EC]/80 dark:border-[#2E3444]">
-              {(
-                [
-                  { id: 'defects', label: `红区 (${defectHighlightCount})` },
-                  { id: 'all', label: '全部框' },
-                  { id: 'hidden', label: '隐藏' },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => {
-                    setOverlayMode(opt.id);
-                    if (opt.id !== 'hidden') onSelectCheckId(null);
-                  }}
-                  className={`m3-interactive px-2.5 py-1 text-xs font-medium rounded-lg whitespace-nowrap shrink-0 cursor-pointer ${
-                    overlayMode === opt.id
-                      ? opt.id === 'defects' && defectHighlightCount > 0
-                        ? 'bg-red-600 text-white m3-elev-1'
-                        : 'bg-white dark:bg-[#2A3142] text-slate-900 dark:text-slate-100 m3-elev-1'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          )}
+        <div role="group" aria-label="审核等级" className="flex gap-1 p-1 rounded-2xl bg-white/10">
+          {(['standard', 'strict'] as AuditMode[]).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              aria-pressed={auditMode === mode}
+              onClick={() => onAuditModeChange(mode)}
+              className={`px-3 py-1.5 rounded-xl text-[13px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                auditMode === mode ? 'bg-[#7C5CFF] text-white' : 'text-[#B8C3DA] hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              {AUDIT_MODE_LABELS[mode]}
+            </button>
+          ))}
+        </div>
 
-          {/* Zoom Controls */}
-          <div className="flex items-center border border-[#DCE1EC] dark:border-[#2E3444] rounded-xl bg-white dark:bg-[#1D212B] overflow-hidden">
+        {renderedPage && renderedPage.pageCount > 1 && (
+          <div className="flex items-center gap-1 rounded-2xl bg-white/10 px-1.5 py-1.5 text-[13px] text-white font-mono tabular-nums">
             <button
               type="button"
-              onClick={handleZoomOut}
-              className="p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-[#EEF1F8] dark:hover:bg-[#262B38] transition-colors cursor-pointer"
-              title="缩小"
-              aria-label="缩小"
+              disabled={renderedPage.pageNumber <= 1}
+              onClick={() => onPageChange(renderedPage.pageNumber - 1)}
+              className="p-1 rounded-lg hover:bg-white/10 disabled:opacity-35 cursor-pointer"
+              aria-label="上一页"
             >
-              <ZoomOut className="w-3.5 h-3.5" />
+              <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="px-1.5 text-xs font-mono tabular-nums text-slate-700 dark:text-slate-200 select-none min-w-[42px] text-center">
-              {Math.round(zoom * 100)}%
+            <span className="px-1">
+              {renderedPage.pageNumber}/{renderedPage.pageCount}
             </span>
             <button
               type="button"
-              onClick={handleZoomIn}
-              className="p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-[#EEF1F8] dark:hover:bg-[#262B38] transition-colors cursor-pointer"
-              title="放大"
-              aria-label="放大"
+              disabled={renderedPage.pageNumber >= renderedPage.pageCount}
+              onClick={() => onPageChange(renderedPage.pageNumber + 1)}
+              className="p-1 rounded-lg hover:bg-white/10 disabled:opacity-35 cursor-pointer"
+              aria-label="下一页"
             >
-              <ZoomIn className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={handleResetView}
-              className="p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-[#EEF1F8] dark:hover:bg-[#262B38] border-l border-[#DCE1EC] dark:border-[#2E3444] transition-colors cursor-pointer"
-              title="适配窗口"
-              aria-label="适配窗口"
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
+              <ChevronRight className="w-4 h-4" />
             </button>
           </div>
+        )}
 
-          {/* Primary Audit Trigger */}
-          <button
-            type="button"
-            disabled={!renderedPage || isAuditing || isRenderingPdf}
-            onClick={onRunAudit}
-            className="m3-interactive flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium text-white bg-[#1A56DB] hover:bg-[#1648B8] dark:bg-[#3B76F6] dark:hover:bg-[#5085F8] disabled:bg-slate-300 dark:disabled:bg-[#262B38] disabled:text-slate-500 dark:disabled:text-slate-500 rounded-xl m3-elev-1 disabled:shadow-none whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {isAuditing ? (
-              <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>审核中...</span>
-              </>
-            ) : report ? (
-              <>
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>重新审核</span>
-              </>
-            ) : (
-              <>
-                <Play className="w-3.5 h-3.5 fill-current" />
-                <span>开始审核</span>
-              </>
-            )}
-          </button>
-        </div>
+        {report && (
+          <div role="group" aria-label="图面标注显示" className="flex gap-1 p-1 rounded-2xl bg-white/10">
+            {(
+              [
+                { id: 'defects', label: `红区 (${defectHighlightCount})` },
+                { id: 'all', label: '全部框' },
+                { id: 'hidden', label: '隐藏' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={overlayMode === opt.id}
+                onClick={() => {
+                  setOverlayMode(opt.id);
+                  if (opt.id !== 'hidden') onSelectCheckId(null);
+                }}
+                className={`px-3 py-1.5 rounded-xl text-[13px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                  overlayMode === opt.id
+                    ? opt.id === 'defects' && defectHighlightCount > 0
+                      ? 'bg-[#D92D36] text-white'
+                      : 'bg-white text-[#0B1220]'
+                    : 'text-[#B8C3DA] hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Main Drafting Viewport */}
       <div
         ref={viewportRef}
-        className={`relative flex-1 min-h-0 overflow-hidden cad-grid-bg flex items-center justify-center select-none ${
+        className={`relative flex-1 min-h-0 overflow-hidden stage-grid-bg flex items-center justify-center select-none pl-24 pr-4 ${
           isDrawMode ? 'cursor-crosshair' : isDragging ? 'cursor-grabbing' : 'cursor-grab'
         }`}
         onWheel={handleWheel}
@@ -505,6 +420,61 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
           }
         }}
       >
+        {/* V2.0.0 左侧悬浮工具栏：高频的「框选批注」做成大按钮 */}
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          className="absolute left-3 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-1.5 p-2 rounded-[26px] bg-[#0B1220]/90 border border-white/10"
+        >
+          <button
+            type="button"
+            disabled={!renderedPage || isRenderingPdf}
+            aria-pressed={isDrawMode}
+            onClick={() => {
+              setIsDrawMode((v) => !v);
+              setPendingBox(null);
+              setDrawingBox(null);
+            }}
+            title="框选批注：在图面上框出问题区域并添加批注"
+            className={`w-[72px] pt-2.5 pb-2 rounded-[18px] flex flex-col items-center gap-1 text-xs font-bold leading-4 cursor-pointer disabled:opacity-40 transition-colors ${
+              isDrawMode ? 'bg-[#D92D36] text-white' : 'bg-[#2D5BFF] text-white hover:bg-[#4A72FF]'
+            }`}
+          >
+            <SquarePen className="w-8 h-8" />
+            <span>{isDrawMode ? '退出框选' : '框选批注'}</span>
+          </button>
+          <span aria-hidden="true" className="w-9 h-px bg-white/15 my-1" />
+          <button
+            type="button"
+            onClick={handleZoomIn}
+            title="放大"
+            aria-label="放大"
+            className="w-12 h-12 rounded-[14px] flex items-center justify-center text-[#D2DAEC] hover:bg-white/10 hover:text-white cursor-pointer"
+          >
+            <ZoomIn className="w-6 h-6" />
+          </button>
+          <span className="text-xs leading-4 font-bold tabular-nums text-[#B8C3DA] select-none">
+            {Math.round(zoom * 100)}%
+          </span>
+          <button
+            type="button"
+            onClick={handleZoomOut}
+            title="缩小"
+            aria-label="缩小"
+            className="w-12 h-12 rounded-[14px] flex items-center justify-center text-[#D2DAEC] hover:bg-white/10 hover:text-white cursor-pointer"
+          >
+            <ZoomOut className="w-6 h-6" />
+          </button>
+          <button
+            type="button"
+            onClick={handleResetView}
+            title="适配窗口"
+            aria-label="适配窗口"
+            className="w-12 h-12 rounded-[14px] flex items-center justify-center text-[#D2DAEC] hover:bg-white/10 hover:text-white cursor-pointer"
+          >
+            <Maximize2 className="w-6 h-6" />
+          </button>
+        </div>
+
         {isDrawMode && renderedPage && (
           <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 px-4 py-2 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-medium rounded-xl m3-elev-2 pointer-events-none">
             手动圈选模式：在图纸任意位置按住鼠标左键拖拽画框即可添加人工批注
@@ -535,7 +505,7 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
               尚未加载工程图纸
             </p>
             <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              请从左侧「审图任务列表」底部上传入口导入，或直接将本地 PDF 图纸拖拽至画布中开始审核。
+              请点击上方队列里的「上传 PDF」，或直接把本地 PDF 图纸拖进来（一次最多 9 张）。
             </p>
           </div>
         )}
@@ -730,7 +700,7 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
 
         {/* Quiet bottom-left legend */}
         {renderedPage && !isRenderingPdf && !pendingBox && (
-          <div className="absolute bottom-3 left-3 px-3 py-1.5 bg-white/95 dark:bg-[#1D212B]/95 border border-[#DCE1EC] dark:border-[#2E3444] rounded-xl m3-elev-1 text-[11px] text-slate-600 dark:text-slate-300 pointer-events-none flex items-center gap-2.5">
+          <div className="absolute bottom-9 left-24 px-3 py-1.5 bg-white/95 dark:bg-[#1D212B]/95 border border-[#DCE1EC] dark:border-[#2E3444] rounded-xl m3-elev-1 text-[11px] text-slate-600 dark:text-slate-300 pointer-events-none flex items-center gap-2.5">
             <span>{isDrawMode ? '拖拽圈选添加批注' : '拖拽平移 · Ctrl+滚轮缩放'}</span>
             <span className="text-slate-300 dark:text-slate-600">|</span>
             <span className="text-red-700 dark:text-red-400 font-medium">红区：异常/漏标</span>

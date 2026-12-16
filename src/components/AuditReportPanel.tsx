@@ -10,7 +10,6 @@ import {
   Loader2,
   MinusCircle,
   Pencil,
-  Play,
   Terminal,
   Trash2,
   X,
@@ -185,7 +184,7 @@ export const AuditReportPanel: React.FC<AuditReportPanelProps> = ({
   // Compact CAD Command Prompt Bar when Auditing
   if (isAuditing) {
     return (
-      <section className="shrink-0 border-t border-[#DCE1EC] dark:border-[#2E3444] bg-white dark:bg-[#171A21] px-4 py-2.5 flex items-center justify-between gap-4">
+      <section className="shrink-0 relative z-10 -mt-7 rounded-t-[28px] shadow-[0_-12px_32px_rgba(11,18,32,0.22)] border-t border-[#DCE1EC] dark:border-[#2E3444] bg-white dark:bg-[#171A21] px-5 pt-4 pb-3 flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5 text-xs min-w-0">
           <Loader2 className="w-4 h-4 animate-spin text-[#1A56DB] dark:text-[#82B1FF] shrink-0" />
           <span className="font-mono font-semibold text-[#1A56DB] dark:text-[#82B1FF] shrink-0">
@@ -202,7 +201,7 @@ export const AuditReportPanel: React.FC<AuditReportPanelProps> = ({
   // Compact CAD Error Bar
   if (auditError) {
     return (
-      <section className="shrink-0 border-t border-red-200 dark:border-red-900/60 bg-red-50/90 dark:bg-red-950/35 px-4 py-2.5 flex items-center justify-between gap-4">
+      <section className="shrink-0 relative z-10 -mt-7 rounded-t-[28px] shadow-[0_-12px_32px_rgba(11,18,32,0.22)] border-t border-red-200 dark:border-red-900/60 bg-red-50/90 dark:bg-red-950/35 px-5 pt-4 pb-3 flex items-center justify-between gap-4">
         <div className="flex items-center gap-2 text-xs min-w-0">
           <XCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
           <span className="font-semibold text-red-900 dark:text-red-200 shrink-0">审图异常:</span>
@@ -224,7 +223,7 @@ export const AuditReportPanel: React.FC<AuditReportPanelProps> = ({
   // Compact CAD Standby Prompt Bar (replaces the old bulky right sidebar!)
   if (!report) {
     return (
-      <section className="shrink-0 border-t border-[#DCE1EC] dark:border-[#2E3444] bg-[#F8F9FD] dark:bg-[#171A21] px-4 py-2 flex items-center justify-between gap-4">
+      <section className="shrink-0 relative z-10 -mt-7 rounded-t-[28px] shadow-[0_-12px_32px_rgba(11,18,32,0.22)] border-t border-[#DCE1EC] dark:border-[#2E3444] bg-[#F8F9FD] dark:bg-[#171A21] px-5 pt-4 pb-3 flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-400 min-w-0">
           <Terminal className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
           <span className="font-mono font-semibold text-slate-700 dark:text-slate-300 shrink-0">
@@ -232,20 +231,10 @@ export const AuditReportPanel: React.FC<AuditReportPanelProps> = ({
           </span>
           <span className="truncate">
             {hasActiveDrawing
-              ? '图纸已就绪，点击「开始审核」执行自动查漏查错，或使用顶部「手动圈选」在图面直接标注。'
-              : '请从左侧列表底部上传或拖拽 PDF 图纸，审图结论将直接在此底部提示栏呈现。'}
+              ? '图纸已就绪：在上方队列勾选图纸后点黄色「开始审核」，或用左侧「框选批注」直接在图面标注。'
+              : '请先在上方队列上传或拖入 PDF 图纸，审图结论会显示在这里。'}
           </span>
         </div>
-        {hasActiveDrawing && (
-          <button
-            type="button"
-            onClick={onRunAudit}
-            className="m3-interactive inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-white bg-[#1A56DB] hover:bg-[#1648B8] dark:bg-[#3B76F6] dark:hover:bg-[#5085F8] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Play className="w-3 h-3 fill-current" />
-            <span>开始审核</span>
-          </button>
-        )}
       </section>
     );
   }
@@ -295,7 +284,7 @@ export const AuditReportPanel: React.FC<AuditReportPanelProps> = ({
   return (
     <section
       style={{ height: isCollapsed ? '42px' : `${dockHeight}px` }}
-      className="shrink-0 border-t border-[#DCE1EC] dark:border-[#2E3444] bg-white dark:bg-[#171A21] flex flex-col overflow-hidden transition-[height] duration-150"
+      className="shrink-0 relative z-10 -mt-7 rounded-t-[28px] shadow-[0_-12px_32px_rgba(11,18,32,0.22)] border-t border-[#DCE1EC] dark:border-[#2E3444] bg-white dark:bg-[#171A21] flex flex-col overflow-hidden transition-[height] duration-150"
     >
       {/* Draggable Top Resize Edge (CAD Command Dock Handle) */}
       {!isCollapsed && (

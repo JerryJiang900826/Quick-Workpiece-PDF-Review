@@ -1,45 +1,45 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle,
-  CheckCircle2,
-  FileText,
-  Layers,
-  Loader2,
+  ClipboardCheck,
   Monitor,
   Moon,
+  Settings,
+  ShieldCheck,
   Sun,
-  Trash2,
-  Upload,
-  XCircle,
+  User,
+  X,
 } from 'lucide-react';
 import {
   AuditCheckItem,
   AuditMode,
   AuditReport,
-  CoreModuleConfig,
-  CustomAuditRule,
-  MaterialRule,
-  PART_CATEGORY_LABELS,
   PartCategory,
 } from './shared/auditTypes';
+import { recalculateReportCounters } from './shared/ruleEngine';
 import {
-  DEFAULT_CORE_MODULE_CONFIGS,
-  DEFAULT_CUSTOM_RULES,
-  DEFAULT_MATERIAL_RULES,
-  evaluateAuditReport,
-  mergeCoreModuleConfigs,
-  normalizeMaterialRules,
-  recalculateReportCounters,
-} from './shared/ruleEngine';
-import { renderPdfToPng, RenderedPdfPage, uint8ArrayToBase64 } from './utils/pdfUtils';
+  renderPdfThumbnail,
+  renderPdfToPng,
+  RenderedPdfPage,
+  uint8ArrayToBase64,
+} from './utils/pdfUtils';
+import {
+  AdminAuthError,
+  checkAdminSession,
+  clearAdminToken,
+  getStoredAdminToken,
+  reEvaluateOnServer,
+  storeAdminToken,
+} from './utils/adminApi';
 import { CadPdfViewer, NewManualAnnotationPayload } from './components/CadPdfViewer';
 import { AuditReportPanel, CheckEditPatch } from './components/AuditReportPanel';
-import { MaterialMatrixView } from './components/MaterialMatrixView';
-import { ExtensionRulesView } from './components/ExtensionRulesView';
+import { DrawingQueueTray, MAX_QUEUE } from './components/DrawingQueueTray';
+import { AdminView } from './components/AdminView';
+import { AdminLoginDialog } from './components/AdminLoginDialog';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { APP_VERSION } from './version';
 
-type ActiveTab = 'workbench' | 'materials' | 'extensions';
+type ActiveView = 'audit' | 'admin';
 type ThemeMode = 'system' | 'dark' | 'light';
 
 interface DrawingItem {
@@ -49,23 +49,12 @@ interface DrawingItem {
   requestedCategory: PartCategory;
   report: AuditReport | null;
   error: string | null;
+  thumbnail?: string;
 }
 
-const STORAGE_MATERIALS_KEY = 'mech_audit_material_rules_v1';
-const STORAGE_CUSTOM_RULES_KEY = 'mech_audit_custom_rules_v1';
-const STORAGE_CORE_MODULES_KEY = 'mech_audit_core_modules_v1';
+/** 同时发起的审图请求数：9 张图分批并行，兼顾速度与大模型接口限流 */
+const AUDIT_CONCURRENCY = 3;
 const STORAGE_THEME_MODE_KEY = 'mech_audit_theme_mode_v1';
-
-function loadStoredJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as unknown as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
 
 function loadStoredThemeMode(): ThemeMode {
   try {
@@ -77,35 +66,38 @@ function loadStoredThemeMode(): ThemeMode {
   return 'system';
 }
 
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('workbench');
+  const [activeView, setActiveView] = useState<ActiveView>('audit');
   const [auditMode, setAuditMode] = useState<AuditMode>('standard');
   const [themeMode, setThemeMode] = useState<ThemeMode>(loadStoredThemeMode);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const [materialRules, setMaterialRules] = useState<MaterialRule[]>(() =>
-    normalizeMaterialRules(loadStoredJson(STORAGE_MATERIALS_KEY, DEFAULT_MATERIAL_RULES)),
-  );
-  const [customRules, setCustomRules] = useState<CustomAuditRule[]>(() =>
-    loadStoredJson(STORAGE_CUSTOM_RULES_KEY, DEFAULT_CUSTOM_RULES),
-  );
-  const [coreModuleConfigs, setCoreModuleConfigs] = useState<CoreModuleConfig[]>(() =>
-    mergeCoreModuleConfigs(loadStoredJson(STORAGE_CORE_MODULES_KEY, DEFAULT_CORE_MODULE_CONFIGS)),
-  );
+  const [adminToken, setAdminToken] = useState<string | null>(() => getStoredAdminToken());
+  const [showLogin, setShowLogin] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const [drawings, setDrawings] = useState<DrawingItem[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
+  const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [renderedPage, setRenderedPage] = useState<RenderedPdfPage | null>(null);
   const [isRenderingPdf, setIsRenderingPdf] = useState(false);
   const [renderError, setRenderError] = useState<string | null>(null);
 
   const [auditingIds, setAuditingIds] = useState<Record<string, boolean>>({});
-  const [isBatchAuditing, setIsBatchAuditing] = useState(false);
+  const [isRunning, setIsRunning] = useState(false);
+  const [runProgress, setRunProgress] = useState<{ done: number; total: number } | null>(null);
   const [activeCheckId, setActiveCheckId] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pdfBytesCacheRef = useRef<Map<string, Uint8Array>>(new Map());
   const renderedImageCacheRef = useRef<Map<string, RenderedPdfPage>>(new Map());
+  const auditModeRef = useRef<AuditMode>(auditMode);
+  const drawingsRef = useRef<DrawingItem[]>(drawings);
+  auditModeRef.current = auditMode;
+  drawingsRef.current = drawings;
 
   const selectedDrawing = drawings.find((d) => d.id === selectedId) ?? null;
 
@@ -131,95 +123,82 @@ export default function App() {
     return undefined;
   }, [themeMode]);
 
-  // Persist rules to localStorage and deterministically re-evaluate already-audited reports
-  const handleMaterialRulesChange = useCallback(
-    (nextRules: MaterialRule[]) => {
-      setMaterialRules(nextRules);
-      try {
-        localStorage.setItem(STORAGE_MATERIALS_KEY, JSON.stringify(nextRules));
-      } catch {
-        // Ignore quota errors
-      }
-      setDrawings((prev) =>
-        prev.map((d) => {
-          if (!d.report) return d;
-          const updated = evaluateAuditReport({
-            fileName: d.fileName,
-            requestedCategory: d.requestedCategory,
-            auditMode,
-            extraction: d.report.extraction,
-            materialRules: nextRules,
-            customRules,
-            coreModuleConfigs,
-            preserveManualChecks: d.report.checks,
-          });
-          return { ...d, report: updated };
+  // 启动时校验已保存的管理员令牌（服务重启或过期后自动退出管理员状态）
+  useEffect(() => {
+    const stored = getStoredAdminToken();
+    if (!stored) return;
+    let cancelled = false;
+    void checkAdminSession(stored).then((ok) => {
+      if (cancelled || ok) return;
+      clearAdminToken();
+      setAdminToken(null);
+      setActiveView('audit');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleAdminLoggedIn = (token: string) => {
+    storeAdminToken(token);
+    setAdminToken(token);
+    setShowLogin(false);
+    setActiveView('admin');
+  };
+
+  const handleAdminLogout = useCallback(() => {
+    clearAdminToken();
+    setAdminToken(null);
+    setActiveView('audit');
+  }, []);
+
+  const handleAdminUnauthorized = useCallback(() => {
+    clearAdminToken();
+    setAdminToken(null);
+    setActiveView('audit');
+    setNotice('管理员登录已过期，请重新登录。');
+  }, []);
+
+  // 规则保存在服务端：修改规则、审核等级、零件类型后，让服务端用最新规则重算已审核的图纸
+  const reEvaluateDrawings = useCallback(
+    async (overrides?: { auditMode?: AuditMode; onlyId?: string; requestedCategory?: PartCategory }) => {
+      const targets = drawingsRef.current.filter(
+        (d) => d.report && (!overrides?.onlyId || d.id === overrides.onlyId),
+      );
+      await Promise.all(
+        targets.map(async (d) => {
+          try {
+            const updated = await reEvaluateOnServer<AuditReport>({
+              fileName: d.fileName,
+              requestedCategory: overrides?.requestedCategory ?? d.requestedCategory,
+              auditMode: overrides?.auditMode ?? auditModeRef.current,
+              extraction: d.report!.extraction,
+              preserveManualChecks: d.report!.checks,
+            });
+            // 重算期间如果用户又改了该图的批注，则放弃这次结果，避免覆盖人工修改
+            setDrawings((prev) =>
+              prev.map((x) => (x.id === d.id && x.report === d.report ? { ...x, report: updated } : x)),
+            );
+          } catch (err: any) {
+            setNotice(`重算「${d.fileName}」失败：${err?.message || '未知错误'}`);
+          }
         }),
       );
     },
-    [auditMode, coreModuleConfigs, customRules],
+    [],
   );
 
   const handleAuditModeChange = useCallback(
     (nextMode: AuditMode) => {
       setAuditMode(nextMode);
-      setDrawings((prev) =>
-        prev.map((d) => {
-          if (!d.report) return d;
-          const updated = evaluateAuditReport({
-            fileName: d.fileName,
-            requestedCategory: d.requestedCategory,
-            auditMode: nextMode,
-            extraction: d.report.extraction,
-            materialRules,
-            customRules,
-            coreModuleConfigs,
-            preserveManualChecks: d.report.checks,
-          });
-          return { ...d, report: updated };
-        }),
-      );
+      void reEvaluateDrawings({ auditMode: nextMode });
     },
-    [coreModuleConfigs, customRules, materialRules],
+    [reEvaluateDrawings],
   );
 
-  const handleCoreModuleConfigsChange = useCallback(
-    (nextConfigs: CoreModuleConfig[]) => {
-      const merged = mergeCoreModuleConfigs(nextConfigs);
-      setCoreModuleConfigs(merged);
-      try {
-        localStorage.setItem(STORAGE_CORE_MODULES_KEY, JSON.stringify(merged));
-      } catch {
-        // Ignore quota errors
-      }
-      setDrawings((prev) =>
-        prev.map((d) => {
-          if (!d.report) return d;
-          const updated = evaluateAuditReport({
-            fileName: d.fileName,
-            requestedCategory: d.requestedCategory,
-            auditMode,
-            extraction: d.report.extraction,
-            materialRules,
-            customRules,
-            coreModuleConfigs: merged,
-            preserveManualChecks: d.report.checks,
-          });
-          return { ...d, report: updated };
-        }),
-      );
-    },
-    [auditMode, customRules, materialRules],
-  );
-
-  const handleCustomRulesChange = useCallback((nextRules: CustomAuditRule[]) => {
-    setCustomRules(nextRules);
-    try {
-      localStorage.setItem(STORAGE_CUSTOM_RULES_KEY, JSON.stringify(nextRules));
-    } catch {
-      // Ignore quota errors
-    }
-  }, []);
+  const handleRulesSaved = useCallback(() => {
+    void reEvaluateDrawings();
+  }, [reEvaluateDrawings]);
 
   // Load PDF bytes for a drawing from memory cache
   const ensurePdfBytes = useCallback(async (item: DrawingItem): Promise<Uint8Array> => {
@@ -268,33 +247,34 @@ export default function App() {
     }
   }, [selectedId, renderDrawingPage]);
 
-  // Run automated audit on a specific drawing
+  // Run automated audit on a specific drawing（规则由服务端提供，请求里不再携带规则）
   const auditSingleDrawing = useCallback(
     async (item: DrawingItem) => {
       setAuditingIds((prev) => ({ ...prev, [item.id]: true }));
-      setDrawings((prev) =>
-        prev.map((d) => (d.id === item.id ? { ...d, error: null } : d)),
-      );
+      setDrawings((prev) => prev.map((d) => (d.id === item.id ? { ...d, error: null } : d)));
       try {
         const bytes = await ensurePdfBytes(item);
         const pdfBase64 = uint8ArrayToBase64(bytes);
 
-        const response = await fetch('/api/audit', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            fileName: item.fileName,
-            pdfBase64,
-            partCategory: item.requestedCategory,
-            auditMode,
-            materialRules,
-            customRules,
-            coreModuleConfigs,
-          }),
-        });
-
-        const payload = await response.json();
-        if (!response.ok) {
+        let payload: any = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const response = await fetch('/api/audit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              fileName: item.fileName,
+              pdfBase64,
+              partCategory: item.requestedCategory,
+              auditMode: auditModeRef.current,
+            }),
+          });
+          payload = await response.json();
+          if (response.ok) break;
+          // 大模型接口限流/繁忙：等几秒自动重试一次
+          if ((response.status === 429 || response.status === 503) && attempt === 0) {
+            await sleep(4000);
+            continue;
+          }
           throw new Error(payload?.error || `审图请求失败 (${response.status})`);
         }
 
@@ -315,14 +295,12 @@ export default function App() {
         );
       } catch (err: any) {
         const message = err?.message || '自动审图请求发生异常';
-        setDrawings((prev) =>
-          prev.map((d) => (d.id === item.id ? { ...d, error: message } : d)),
-        );
+        setDrawings((prev) => prev.map((d) => (d.id === item.id ? { ...d, error: message } : d)));
       } finally {
         setAuditingIds((prev) => ({ ...prev, [item.id]: false }));
       }
     },
-    [auditMode, coreModuleConfigs, customRules, ensurePdfBytes, materialRules],
+    [ensurePdfBytes],
   );
 
   const handleRunCurrentAudit = () => {
@@ -331,19 +309,30 @@ export default function App() {
     }
   };
 
-  const handleBatchAuditAll = async () => {
-    if (isBatchAuditing) return;
-    setIsBatchAuditing(true);
+  // 对勾选的图纸（最多 9 张）分批并行审核
+  const handleStartAudit = async () => {
+    if (isRunning) return;
+    const targets = drawingsRef.current.filter((d) => checkedIds.includes(d.id));
+    if (targets.length === 0) return;
+    setIsRunning(true);
+    setRunProgress({ done: 0, total: targets.length });
     try {
-      const pending = drawings.filter((d) => !d.report);
-      for (let idx = 0; idx < pending.length; idx++) {
-        await auditSingleDrawing(pending[idx]);
-        if (idx < pending.length - 1) {
-          await new Promise((r) => setTimeout(r, 2000));
+      let next = 0;
+      let done = 0;
+      const worker = async () => {
+        while (next < targets.length) {
+          const item = targets[next++];
+          await auditSingleDrawing(item);
+          done += 1;
+          setRunProgress({ done, total: targets.length });
         }
-      }
+      };
+      await Promise.all(
+        Array.from({ length: Math.min(AUDIT_CONCURRENCY, targets.length) }, () => worker()),
+      );
     } finally {
-      setIsBatchAuditing(false);
+      setIsRunning(false);
+      setRunProgress(null);
     }
   };
 
@@ -353,8 +342,18 @@ export default function App() {
     );
     if (fileArray.length === 0) return;
 
+    const room = MAX_QUEUE - drawingsRef.current.length;
+    if (room <= 0) {
+      setNotice(`队列已满（最多 ${MAX_QUEUE} 张），请先移除或清空部分图纸。`);
+      return;
+    }
+    const accepted = fileArray.slice(0, room);
+    if (fileArray.length > accepted.length) {
+      setNotice(`队列最多 ${MAX_QUEUE} 张，已忽略多出的 ${fileArray.length - accepted.length} 张图纸。`);
+    }
+
     const newItems: DrawingItem[] = [];
-    for (const file of fileArray) {
+    for (const file of accepted) {
       const buf = await file.arrayBuffer();
       const bytes = new Uint8Array(buf);
       const id = `upload-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -369,31 +368,28 @@ export default function App() {
       });
     }
 
-    setDrawings((prev) => [...newItems, ...prev]);
+    setDrawings((prev) => [...prev, ...newItems].slice(0, MAX_QUEUE));
+    setCheckedIds((prev) => [...prev, ...newItems.map((n) => n.id)]);
     setSelectedId(newItems[0].id);
-    setActiveTab('workbench');
+    setActiveView('audit');
+
+    // 缩略图逐张异步生成，不阻塞审核
+    for (const item of newItems) {
+      void renderPdfThumbnail(item.pdfBytes)
+        .then((thumbnail) => {
+          setDrawings((prev) => prev.map((d) => (d.id === item.id ? { ...d, thumbnail } : d)));
+        })
+        .catch(() => {
+          // 缩略图失败不影响审核
+        });
+    }
   };
 
   const handleCategoryChange = (cat: PartCategory) => {
     if (!selectedDrawing) return;
-    setDrawings((prev) =>
-      prev.map((d) => {
-        if (d.id !== selectedDrawing.id) return d;
-        const nextReport = d.report
-          ? evaluateAuditReport({
-              fileName: d.fileName,
-              requestedCategory: cat,
-              auditMode,
-              extraction: d.report.extraction,
-              materialRules,
-              customRules,
-              coreModuleConfigs,
-              preserveManualChecks: d.report.checks,
-            })
-          : null;
-        return { ...d, requestedCategory: cat, report: nextReport };
-      }),
-    );
+    const id = selectedDrawing.id;
+    setDrawings((prev) => prev.map((d) => (d.id === id ? { ...d, requestedCategory: cat } : d)));
+    void reEvaluateDrawings({ onlyId: id, requestedCategory: cat });
   };
 
   // Manual box annotation creation on current drawing (works even before running AI audit)
@@ -585,9 +581,9 @@ export default function App() {
     }
   };
 
-  const handleRemoveDrawing = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleRemoveDrawing = (id: string) => {
     clearCachesForIds([id]);
+    setCheckedIds((prev) => prev.filter((x) => x !== id));
     setDrawings((prev) => {
       const next = prev.filter((d) => d.id !== id);
       if (selectedId === id) {
@@ -601,12 +597,21 @@ export default function App() {
     if (drawings.length === 0) return;
     clearCachesForIds(drawings.map((d) => d.id));
     setDrawings([]);
+    setCheckedIds([]);
     setSelectedId('');
     setRenderedPage(null);
     setActiveCheckId(null);
   };
 
-  const handleDrop: React.DragEventHandler<HTMLDivElement> = (e) => {
+  const handleToggleCheck = (id: string) => {
+    setCheckedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const handleToggleAll = () => {
+    setCheckedIds((prev) => (prev.length === drawings.length ? [] : drawings.map((d) => d.id)));
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLElement>) => {
     e.preventDefault();
     setIsDragOver(false);
     if (e.dataTransfer.files?.length) {
@@ -614,30 +619,18 @@ export default function App() {
     }
   };
 
-  const unauditedCount = drawings.filter((d) => !d.report).length;
-
-  const renderItemStatus = (item: DrawingItem) => {
-    if (auditingIds[item.id]) {
-      return <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-700 dark:text-blue-400 shrink-0" />;
-    }
-    if (item.error) {
-      return <XCircle className="w-3.5 h-3.5 text-red-600 dark:text-red-400 shrink-0" />;
-    }
-    if (!item.report) {
-      return <span className="text-[11px] text-slate-400 dark:text-slate-500 shrink-0">待审</span>;
-    }
-    if (item.report.overallStatus === 'pass') {
-      return <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />;
-    }
-    if (item.report.overallStatus === 'fail') {
-      return <XCircle className="w-3.5 h-3.5 text-red-600 dark:text-red-400 shrink-0" />;
-    }
-    return <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />;
-  };
+  const railItemClass = (active: boolean) =>
+    `flex flex-col items-center gap-1.5 w-[76px] text-xs leading-4 font-semibold cursor-pointer ${
+      active ? 'text-white' : 'text-[#9AA7C2] hover:text-white'
+    }`;
+  const railTileClass = (active: boolean, tint?: string) =>
+    `w-[52px] h-[52px] rounded-[18px] flex items-center justify-center transition-colors ${
+      active ? 'bg-[#2D5BFF] text-white' : tint ?? 'bg-white/10 hover:bg-white/20'
+    }`;
 
   return (
-    <div className="min-h-screen h-screen flex flex-col bg-[#F4F6FB] dark:bg-[#111318] text-slate-900 dark:text-slate-100 overflow-hidden transition-colors duration-200">
-      {/* Single Global Hidden PDF File Input (triggered solely from Left Sidebar) */}
+    <div className="h-screen flex flex-col-reverse md:flex-row bg-[#E9EDF6] dark:bg-[#0D111A] text-[#0B1220] dark:text-slate-100 overflow-hidden transition-colors duration-200">
+      {/* Single Global Hidden PDF File Input */}
       <input
         ref={fileInputRef}
         type="file"
@@ -652,305 +645,215 @@ export default function App() {
         }}
       />
 
-      {/* Material Design 3 Top App Bar (Strict 3-Zone Contract) */}
-      <header className="h-14 px-6 bg-white dark:bg-[#171A21] border-b border-[#DCE1EC] dark:border-[#2E3444] m3-elev-1 z-20 flex items-center justify-between gap-8 shrink-0">
-        {/* Zone 1: Single-element brand wordmark */}
+      {/* 左侧功能导航：每个入口 = 大图标 + 名称，全局不重复 */}
+      <nav
+        aria-label="主导航"
+        className="relative shrink-0 md:w-[92px] flex flex-row md:flex-col items-center justify-around md:justify-start gap-1 md:gap-3.5 px-2 py-2 md:px-0 md:py-[18px] bg-[#0B1220] text-white"
+      >
+        <span className="hidden md:flex w-[52px] h-[52px] rounded-[18px] bg-[#FFD21F] text-[#0B1220] items-center justify-center mb-2.5">
+          <ClipboardCheck className="w-[30px] h-[30px]" />
+        </span>
+
         <button
           type="button"
-          onClick={() => setActiveTab('workbench')}
-          className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 cursor-pointer"
+          onClick={() => setActiveView('audit')}
+          aria-current={activeView === 'audit' ? 'page' : undefined}
+          className={railItemClass(activeView === 'audit')}
         >
-          机械设计PDF快捷审图
+          <span className={railTileClass(activeView === 'audit')}>
+            <ClipboardCheck className="w-7 h-7" />
+          </span>
+          审图
         </button>
 
-        {/* Zone 2: Clean single-line Material navigation tabs */}
-        <nav className="flex items-center gap-7 text-sm font-medium">
-          {(
-            [
-              { id: 'workbench', label: '图纸审核' },
-              { id: 'materials', label: '材质工艺规范' },
-              { id: 'extensions', label: '扩展审图接口' },
-            ] as const
-          ).map((nav) => {
-            const active = activeTab === nav.id;
-            return (
-              <button
-                key={nav.id}
-                type="button"
-                onClick={() => setActiveTab(nav.id)}
-                className={`relative py-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  active
-                    ? 'text-[#1A56DB] dark:text-[#82B1FF] font-semibold'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
-              >
-                {nav.label}
-                {active && (
-                  <span className="absolute bottom-0 left-1 right-1 h-[3px] rounded-t-full bg-[#1A56DB] dark:bg-[#82B1FF]" />
-                )}
-              </button>
-            );
-          })}
-        </nav>
+        <span className="hidden md:block flex-1" />
 
-        {/* Zone 3: Desktop PWA Install Action + Material Design 3 Display Mode Selector */}
-        <div className="flex items-center gap-2.5 shrink-0">
-          <PWAInstallButton />
-          <div
-            role="group"
-            aria-label="显示模式"
-            className="inline-flex items-center gap-0.5 p-1 rounded-xl bg-[#EEF1F8] dark:bg-[#1D212B] border border-[#DCE1EC] dark:border-[#2E3444] shrink-0"
+        {adminToken && (
+          <button
+            type="button"
+            onClick={() => setActiveView('admin')}
+            aria-current={activeView === 'admin' ? 'page' : undefined}
+            className={railItemClass(activeView === 'admin')}
           >
-            {(
-              [
-                { id: 'system', label: '跟随系统', Icon: Monitor },
-                { id: 'dark', label: '深色', Icon: Moon },
-                { id: 'light', label: '浅色', Icon: Sun },
-              ] as const
-            ).map(({ id, label, Icon }) => {
-              const active = themeMode === id;
-              return (
+            <span className={railTileClass(activeView === 'admin')}>
+              <ShieldCheck className="w-7 h-7" />
+            </span>
+            管理后台
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setSettingsOpen((v) => !v)}
+          aria-expanded={settingsOpen}
+          className={railItemClass(settingsOpen)}
+        >
+          <span className={railTileClass(false)}>
+            <Settings className="w-7 h-7" />
+          </span>
+          设置
+        </button>
+
+        <button
+          type="button"
+          onClick={() => (adminToken ? handleAdminLogout() : setShowLogin(true))}
+          title={adminToken ? '当前为管理员，点击退出' : '点击登录管理员'}
+          aria-label={adminToken ? '当前身份：管理员，点击退出' : '当前身份：审图员，点击登录管理员'}
+          className={railItemClass(false)}
+        >
+          <span className={railTileClass(false, adminToken ? 'bg-[#00BFA6] text-[#0B1220]' : 'bg-[#3A4663] text-white')}>
+            <User className="w-7 h-7" />
+          </span>
+          {adminToken ? '管理员' : '审图员'}
+        </button>
+
+        {settingsOpen && (
+          <div
+            role="dialog"
+            aria-label="设置"
+            className="absolute z-40 md:left-[100px] md:bottom-[96px] bottom-[76px] right-2 w-[264px] rounded-3xl bg-white dark:bg-[#171C28] text-[#0B1220] dark:text-slate-100 p-4 shadow-2xl border border-[#DCE1EC] dark:border-[#2E3444]"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-bold">设置</span>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(false)}
+                aria-label="关闭设置"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div role="group" aria-label="显示模式" className="mt-3 flex gap-1 p-1 rounded-2xl bg-[#EEF1F8] dark:bg-[#232A3B]">
+              {(
+                [
+                  { id: 'system', label: '跟随系统', Icon: Monitor },
+                  { id: 'dark', label: '深色', Icon: Moon },
+                  { id: 'light', label: '浅色', Icon: Sun },
+                ] as const
+              ).map(({ id, label, Icon }) => (
                 <button
                   key={id}
                   type="button"
+                  aria-pressed={themeMode === id}
                   onClick={() => setThemeMode(id)}
-                  aria-pressed={active}
-                  className={`m3-interactive inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg whitespace-nowrap shrink-0 cursor-pointer ${
-                    active
-                      ? 'bg-white dark:bg-[#2A3142] text-[#1A56DB] dark:text-[#A8C7FA] m3-elev-1'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/50 dark:hover:bg-white/5'
+                  className={`flex-1 flex flex-col items-center gap-1 py-2 rounded-xl text-[11px] font-semibold cursor-pointer ${
+                    themeMode === id
+                      ? 'bg-[#0B1220] dark:bg-[#FFD21F] text-white dark:text-[#0B1220]'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-white/10'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{label}</span>
+                  <Icon className="w-4 h-4" />
+                  {label}
                 </button>
-              );
-            })}
+              ))}
+            </div>
+            <div className="mt-3 flex justify-start">
+              <PWAInstallButton />
+            </div>
+            <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">版本 V{APP_VERSION}</p>
           </div>
-        </div>
-      </header>
+        )}
+      </nav>
 
-      {/* Main Content Area */}
-      {activeTab === 'workbench' && (
-        <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
-          {/* Left Drawing Queue Rail (Sole PDF Upload Entry) */}
-          <aside
-            onDragOver={(e) => {
-              e.preventDefault();
-              setIsDragOver(true);
-            }}
-            onDragLeave={() => setIsDragOver(false)}
-            onDrop={handleDrop}
-            className={`w-full lg:w-[272px] shrink-0 bg-[#F8F9FD] dark:bg-[#171A21] border-b lg:border-b-0 lg:border-r border-[#DCE1EC] dark:border-[#2E3444] flex flex-col min-h-0 transition-colors ${
-              isDragOver ? 'ring-2 ring-inset ring-[#1A56DB] dark:ring-[#82B1FF] bg-[#D8E5FF]/40 dark:bg-[#1B386E]/30' : ''
-            }`}
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+        {notice && (
+          <div
+            role="status"
+            className="shrink-0 mx-3 mt-3 flex items-center gap-3 rounded-2xl bg-[#FFF4CC] dark:bg-[#3A3210] text-[#5C4700] dark:text-[#F5DC7A] px-4 py-2.5 text-sm"
           >
-            {/* Queue Actions Header */}
-            <div className="px-4 py-3.5 border-b border-[#DCE1EC] dark:border-[#2E3444] flex items-center justify-between gap-2 shrink-0">
-              <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                审图任务列表
-              </span>
-              <div className="flex items-center gap-2.5 shrink-0">
-                <button
-                  type="button"
-                  disabled={isBatchAuditing || unauditedCount === 0}
-                  onClick={handleBatchAuditAll}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[#1A56DB] dark:text-[#82B1FF] hover:text-blue-800 dark:hover:text-blue-300 disabled:text-slate-400 dark:disabled:text-slate-600 transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  {isBatchAuditing ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  ) : (
-                    <Layers className="w-3 h-3" />
-                  )}
-                  <span>{isBatchAuditing ? '审核中...' : `批量审核 (${unauditedCount})`}</span>
-                </button>
-                {drawings.length > 0 && (
-                  <button
-                    type="button"
-                    disabled={isBatchAuditing}
-                    onClick={handleClearAllDrawings}
-                    className="inline-flex items-center gap-0.5 text-xs text-slate-500 dark:text-slate-400 hover:text-red-700 dark:hover:text-red-400 disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
-                    title="清空审图任务列表"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                    <span>清空</span>
-                  </button>
-                )}
-              </div>
-            </div>
+            <span className="flex-1 min-w-0">{notice}</span>
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              aria-label="关闭提示"
+              className="p-1 rounded-lg hover:bg-black/10 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
 
-            {/* Scrollable Drawing Lists */}
-            <div className="flex-1 overflow-y-auto p-2 space-y-1">
-              {/* Empty Queue State */}
-              {drawings.length === 0 && (
-                <div className="px-3 py-10 text-center">
-                  <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                    当前审图列表为空
-                  </p>
-                  <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                    请点击下方上传入口或直接拖拽本地 PDF 图纸导入。
-                  </p>
-                </div>
-              )}
-
-              {/* Uploaded Drawings (Material Design 3 Navigation Items) */}
-              {drawings.map((item) => {
-                const active = item.id === selectedId;
-                return (
-                  <div
-                    key={item.id}
-                    onClick={() => setSelectedId(item.id)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setSelectedId(item.id);
-                      }
-                    }}
-                    className={`m3-interactive group px-3 py-2.5 rounded-xl flex items-start justify-between gap-2 cursor-pointer ${
-                      active
-                        ? 'bg-[#D8E5FF]/85 dark:bg-[#1B386E]/80 text-[#0C2D73] dark:text-[#D8E5FF] m3-elev-1'
-                        : 'hover:bg-[#E6EAF3]/75 dark:hover:bg-[#262B38]/80 text-slate-900 dark:text-slate-100'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <FileText
-                          className={`w-3.5 h-3.5 shrink-0 ${
-                            active
-                              ? 'text-[#1A56DB] dark:text-[#82B1FF]'
-                              : 'text-slate-400 dark:text-slate-500'
-                          }`}
-                        />
-                        <div
-                          className={`text-xs font-mono truncate ${
-                            active
-                              ? 'font-semibold text-[#0C2D73] dark:text-[#E8F0FE]'
-                              : 'font-medium text-slate-900 dark:text-slate-100'
-                          }`}
-                          title={item.fileName}
-                        >
-                          {item.fileName}
-                        </div>
-                      </div>
-                      <div className="mt-0.5 pl-5 text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                        <span>
-                          {item.report
-                            ? PART_CATEGORY_LABELS[item.report.resolvedCategory]
-                            : PART_CATEGORY_LABELS[item.requestedCategory]}
-                        </span>
-                        {item.report && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="font-mono tabular-nums">
-                              {item.report.failCount > 0
-                                ? `${item.report.failCount}项红区`
-                                : item.report.warningCount > 0
-                                  ? `${item.report.warningCount}项复核`
-                                  : '绿区通过'}
-                            </span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 pt-0.5 shrink-0">
-                      {renderItemStatus(item)}
-                      <button
-                        type="button"
-                        onClick={(e) => handleRemoveDrawing(item.id, e)}
-                        className="p-0.5 text-slate-400 dark:text-slate-500 hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer"
-                        title="移除此图纸"
-                        aria-label={`移除 ${item.fileName}`}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Sole PDF Upload Entry (Material Design 3 Elevated Filled Button + Drag Hint) */}
-            <div className="p-3.5 border-t border-[#DCE1EC] dark:border-[#2E3444] bg-[#EEF1F8]/70 dark:bg-[#1D212B]/80 shrink-0">
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="m3-interactive w-full py-2.5 px-4 bg-[#1A56DB] hover:bg-[#1648B8] dark:bg-[#3B76F6] dark:hover:bg-[#5085F8] text-white rounded-xl text-xs font-medium m3-elev-2 flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Upload className="w-4 h-4" />
-                <span>上传或拖拽 PDF 图纸</span>
-              </button>
-              <p className="mt-2 text-center text-[11px] text-slate-500 dark:text-slate-400">
-                支持单张或批量选择，可直接拖入列表
-              </p>
-            </div>
-          </aside>
-
-          {/* Center Interactive CAD Viewer + Bottom CAD Conclusion Dock */}
-          <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
-            <div className="flex-1 min-h-0 min-w-0 flex flex-col">
-              <CadPdfViewer
-                fileName={selectedDrawing?.fileName ?? null}
-                renderedPage={renderedPage}
-                isRenderingPdf={isRenderingPdf}
-                renderError={renderError}
-                partCategory={selectedDrawing?.requestedCategory ?? 'auto'}
-                onPartCategoryChange={handleCategoryChange}
-                auditMode={auditMode}
-                onAuditModeChange={handleAuditModeChange}
-                isAuditing={Boolean(selectedDrawing && auditingIds[selectedDrawing.id])}
-                onRunAudit={handleRunCurrentAudit}
-                report={selectedDrawing?.report ?? null}
-                activeCheckId={activeCheckId}
-                onSelectCheckId={setActiveCheckId}
-                onAddManualAnnotation={handleAddManualAnnotation}
-                onDropFiles={(files) => {
-                  void handleFilesSelected(files);
-                }}
-                onPageChange={(page) => {
-                  if (selectedDrawing) {
-                    void renderDrawingPage(selectedDrawing, page);
-                  }
-                }}
-              />
-            </div>
-
-            {/* Bottom CAD-Style Audit Conclusion Prompt Dock */}
-            <AuditReportPanel
-              report={selectedDrawing?.report ?? null}
-              isAuditing={Boolean(selectedDrawing && auditingIds[selectedDrawing.id])}
-              auditError={selectedDrawing?.error ?? null}
-              activeCheckId={activeCheckId}
-              onSelectCheckId={setActiveCheckId}
-              onRunAudit={handleRunCurrentAudit}
-              onUpdateCheck={handleUpdateCheck}
-              onDeleteCheck={handleDeleteCheck}
-              hasActiveDrawing={Boolean(selectedDrawing && renderedPage)}
+        {activeView === 'admin' && adminToken ? (
+          <main className="flex-1 min-h-0 overflow-y-auto">
+            <AdminView
+              token={adminToken}
+              onLogout={handleAdminLogout}
+              onUnauthorized={handleAdminUnauthorized}
+              onRulesSaved={handleRulesSaved}
             />
           </main>
-        </div>
-      )}
+        ) : (
+          <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-3 p-3">
+            {/* 横向队列：最多 9 格，高度固定，不占用审图区域 */}
+            <DrawingQueueTray
+              items={drawings}
+              selectedId={selectedId}
+              checkedIds={checkedIds}
+              auditingIds={auditingIds}
+              isRunning={isRunning}
+              runProgress={runProgress}
+              isDragOver={isDragOver}
+              onSelect={setSelectedId}
+              onToggleCheck={handleToggleCheck}
+              onToggleAll={handleToggleAll}
+              onRemove={handleRemoveDrawing}
+              onClearAll={handleClearAllDrawings}
+              onUpload={() => fileInputRef.current?.click()}
+              onStart={() => void handleStartAudit()}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragOver(true);
+              }}
+              onDragLeave={() => setIsDragOver(false)}
+              onDrop={handleDrop}
+            />
 
-      {activeTab === 'materials' && (
-        <main className="flex-1 overflow-y-auto bg-[#F4F6FB] dark:bg-[#111318]">
-          <MaterialMatrixView
-            materialRules={materialRules}
-            onChangeMaterialRules={handleMaterialRulesChange}
-          />
-        </main>
-      )}
+            <main className="flex-1 min-h-[520px] flex flex-col">
+              {/* 深色图纸舞台：底部留出 28px，让结论面板像底部抽屉一样叠在上面 */}
+              <div className="flex-1 min-h-0 rounded-[28px] overflow-hidden bg-[#141E33] pb-7">
+                <CadPdfViewer
+                  fileName={selectedDrawing?.fileName ?? null}
+                  renderedPage={renderedPage}
+                  isRenderingPdf={isRenderingPdf}
+                  renderError={renderError}
+                  partCategory={selectedDrawing?.requestedCategory ?? 'auto'}
+                  onPartCategoryChange={handleCategoryChange}
+                  auditMode={auditMode}
+                  onAuditModeChange={handleAuditModeChange}
+                  isAuditing={Boolean(selectedDrawing && auditingIds[selectedDrawing.id])}
+                  report={selectedDrawing?.report ?? null}
+                  activeCheckId={activeCheckId}
+                  onSelectCheckId={setActiveCheckId}
+                  onAddManualAnnotation={handleAddManualAnnotation}
+                  onDropFiles={(files) => {
+                    void handleFilesSelected(files);
+                  }}
+                  onPageChange={(page) => {
+                    if (selectedDrawing) {
+                      void renderDrawingPage(selectedDrawing, page);
+                    }
+                  }}
+                />
+              </div>
 
-      {activeTab === 'extensions' && (
-        <main className="flex-1 overflow-y-auto bg-[#F4F6FB] dark:bg-[#111318]">
-          <ExtensionRulesView
-            coreModuleConfigs={coreModuleConfigs}
-            onChangeCoreModuleConfigs={handleCoreModuleConfigsChange}
-            customRules={customRules}
-            onChangeCustomRules={handleCustomRulesChange}
-          />
-        </main>
-      )}
+              <AuditReportPanel
+                report={selectedDrawing?.report ?? null}
+                isAuditing={Boolean(selectedDrawing && auditingIds[selectedDrawing.id])}
+                auditError={selectedDrawing?.error ?? null}
+                activeCheckId={activeCheckId}
+                onSelectCheckId={setActiveCheckId}
+                onRunAudit={handleRunCurrentAudit}
+                onUpdateCheck={handleUpdateCheck}
+                onDeleteCheck={handleDeleteCheck}
+                hasActiveDrawing={Boolean(selectedDrawing && renderedPage)}
+              />
+            </main>
+          </div>
+        )}
+      </div>
+
+      {showLogin && <AdminLoginDialog onClose={() => setShowLogin(false)} onLoggedIn={handleAdminLoggedIn} />}
       <OfflineIndicator />
     </div>
   );

@@ -261,7 +261,7 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
     'w-full px-3 py-2 border border-[#DCE1EC] dark:border-[#394156] rounded-xl bg-white dark:bg-[#171A21] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#1A56DB] dark:focus:border-[#82B1FF] transition-colors';
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-8 space-y-10">
+    <div className="mt-6 space-y-10">
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-[#DCE1EC] dark:border-[#2E3444]">
         <div>
@@ -269,7 +269,7 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
             审图核心模块与扩展规则接口
           </h1>
           <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400 max-w-3xl">
-            内置核心审图模块与可插拔扩展规则均支持自定义修改、启停及即时生效（本地保存）；当前开放自由配置，后期需求稳定后可切换为仅授权管理员修改。
+            内置核心审图模块与可插拔扩展规则均支持自定义修改、启停及即时生效；规则保存在服务器，仅管理员可查看和修改。
           </p>
         </div>
         <div className="flex items-center gap-2.5 shrink-0">
