@@ -44,9 +44,9 @@ interface DrawingQueueTrayProps {
   onStart: () => void;
   /** 收起队列（腾出更多看图空间） */
   onCollapse?: () => void;
-  onDragOver: (e: React.DragEvent<HTMLElement>) => void;
+  onDragOver: (e: React.DragEvent<any>) => void;
   onDragLeave: () => void;
-  onDrop: (e: React.DragEvent<HTMLElement>) => void;
+  onDrop: (e: React.DragEvent<any>) => void;
 }
 
 type Tone = 'fail' | 'warn' | 'pass' | 'wait' | 'error' | 'busy';
