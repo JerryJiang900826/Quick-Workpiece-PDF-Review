@@ -43,7 +43,7 @@ class RootErrorBoundary extends React.Component<
             style={{
               marginTop: 12,
               padding: '6px 14px',
-              background: '#ff6900',
+              background: '#2D5BFF',
               color: '#fff',
               border: 'none',
               borderRadius: 10,

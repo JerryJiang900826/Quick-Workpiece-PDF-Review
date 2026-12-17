@@ -270,7 +270,7 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
       {/* Page Header (Xiaomi HyperOS Rounded Contrast Banner) */}
       <div className="flex flex-wrap items-center justify-between gap-4 p-5 rounded-2xl bg-white/95 dark:bg-[#141822]/95 border border-white dark:border-[#252E42]">
         <div className="flex items-start gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-[#FFF2E8] dark:bg-[#2E1D12] border border-[#FF6900]/25 flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-[#E4EAFF] dark:bg-[#2E1D12] border border-[#2D5BFF]/25 flex items-center justify-center shrink-0">
             <IconRuleGears className="w-6 h-6" />
           </div>
           <div>
@@ -297,7 +297,7 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
               <button
                 type="button"
                 onClick={startNewCustomRule}
-                className="flat-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-semibold text-white bg-[#FF6900] hover:bg-[#E85D00] rounded-xl whitespace-nowrap cursor-pointer"
+                className="flat-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-semibold text-white bg-[#2D5BFF] hover:bg-[#1F46D6] rounded-xl whitespace-nowrap cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>新建扩展规则</span>
@@ -307,9 +307,9 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
             <button
               type="button"
               onClick={onRequestAdminUnlock}
-              className="flat-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-semibold text-white bg-[#151821] hover:bg-[#242A3B] dark:bg-[#FF6900] rounded-xl whitespace-nowrap cursor-pointer"
+              className="flat-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-semibold text-white bg-[#151821] hover:bg-[#242A3B] dark:bg-[#2D5BFF] rounded-xl whitespace-nowrap cursor-pointer"
             >
-              <Lock className="w-3.5 h-3.5 text-[#FF6900] dark:text-white" />
+              <Lock className="w-3.5 h-3.5 text-[#2D5BFF] dark:text-white" />
               <span>只读模式 · 解锁管理员</span>
             </button>
           )}
@@ -658,7 +658,7 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
                       canEdit ? 'cursor-pointer' : 'cursor-not-allowed opacity-55'
                     } ${
                       mod.enabled
-                        ? 'bg-[#FF6900] border-transparent'
+                        ? 'bg-[#2D5BFF] border-transparent'
                         : 'bg-[#E5E8F0] dark:bg-[#252E42] border-[#D1D7E4] dark:border-[#34415C]'
                     }`}
                     title={canEdit ? (mod.enabled ? '暂停此模块' : '启用此模块') : '管理员解锁后可切换'}
@@ -739,7 +739,7 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
                       canEdit ? 'cursor-pointer' : 'cursor-not-allowed opacity-55'
                     } ${
                       rule.enabled
-                        ? 'bg-[#FF6900] border-transparent'
+                        ? 'bg-[#2D5BFF] border-transparent'
                         : 'bg-[#E5E8F0] dark:bg-[#252E42] border-[#D1D7E4] dark:border-[#34415C]'
                     }`}
                     title={canEdit ? (rule.enabled ? '禁用此规则' : '启用此规则') : '管理员解锁后可切换'}

@@ -96,6 +96,43 @@ export const DEFAULT_MATERIAL_RULES: MaterialRule[] = [
     hardnessHint: '标题栏强制不可有硬度要求',
     notes: 'POM（塑钢）标题栏强制不可有表处，且不可有硬度要求',
   },
+  // V2.0.0 新增材质：具体表处/硬度要求尚待管理员在「管理后台」中设置，设置前按「不限制」处理，不产生误报。
+  {
+    id: 'mat-spcc',
+    materialCode: 'SPCC',
+    aliases: ['SPCC'],
+    surfaceTreatmentMode: 'any',
+    allowedSurfaceTreatments: [],
+    allowBlankSurfaceTreatment: true,
+    hardnessLocation: 'none',
+    hardnessHint: '待管理员设置',
+    notes: 'SPCC：表面处理与硬度要求待管理员设置，设置前按不限制处理',
+    pendingSetup: true,
+  },
+  {
+    id: 'mat-a7075',
+    materialCode: 'A7075',
+    aliases: ['A7075', '7075', 'AL7075'],
+    surfaceTreatmentMode: 'any',
+    allowedSurfaceTreatments: [],
+    allowBlankSurfaceTreatment: true,
+    hardnessLocation: 'none',
+    hardnessHint: '待管理员设置',
+    notes: 'A7075：表面处理与硬度要求待管理员设置，设置前按不限制处理',
+    pendingSetup: true,
+  },
+  {
+    id: 'mat-galvanized',
+    materialCode: '镀锌板',
+    aliases: ['镀锌板'],
+    surfaceTreatmentMode: 'any',
+    allowedSurfaceTreatments: [],
+    allowBlankSurfaceTreatment: true,
+    hardnessLocation: 'none',
+    hardnessHint: '待管理员设置',
+    notes: '镀锌板：表面处理与硬度要求待管理员设置，设置前按不限制处理',
+    pendingSetup: true,
+  },
 ];
 
 /**

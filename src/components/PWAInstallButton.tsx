@@ -43,7 +43,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'r
           className="flat-btn w-12 h-11 rounded-2xl flex flex-col items-center justify-center gap-0.5 text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
         >
           {isInstallable ? (
-            <Download className="w-4 h-4 text-[#FF6900]" />
+            <Download className="w-4 h-4 text-[#2D5BFF]" />
           ) : (
             <MonitorDown className="w-4 h-4 text-sky-400" />
           )}

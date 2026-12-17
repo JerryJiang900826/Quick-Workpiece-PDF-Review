@@ -43,6 +43,7 @@ import {
   recalculateReportCounters,
 } from './shared/ruleEngine';
 import {
+  renderPdfThumbnail,
   renderPdfToPng,
   RenderedPdfPage,
   SIGN_OFF_LABELS,
@@ -58,6 +59,7 @@ import { AuditReportPanel, CheckEditPatch } from './components/AuditReportPanel'
 import { MaterialMatrixView } from './components/MaterialMatrixView';
 import { ExtensionRulesView } from './components/ExtensionRulesView';
 import { AdminAuthModal } from './components/AdminAuthModal';
+import { DrawingQueueTray, MAX_QUEUE } from './components/DrawingQueueTray';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 
@@ -74,7 +76,7 @@ interface DrawingItem {
   thumbnailUrl?: string;
 }
 
-const MAX_BATCH_AUDIT = 9;
+const MAX_BATCH_AUDIT = MAX_QUEUE; // V2.0.0: 队列与单批上限均为 9 张
 
 const STORAGE_THEME_MODE_KEY = 'mech_audit_theme_mode_v1';
 const STORAGE_ADMIN_TOKEN_KEY = 'mech_audit_admin_token_v1';
@@ -213,6 +215,7 @@ export default function App() {
   const [isBatchAuditing, setIsBatchAuditing] = useState(false);
   const [activeCheckId, setActiveCheckId] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [batchRun, setBatchRun] = useState<{ done: number; total: number } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pdfBytesCacheRef = useRef<Map<string, Uint8Array>>(new Map());
@@ -662,6 +665,7 @@ export default function App() {
     }
 
     setIsBatchAuditing(true);
+    setBatchRun({ done: 0, total: targets.length });
     try {
       const configuredConc = engineConfig?.agyCli.maxConcurrency || 3;
       const concurrency = Math.max(1, Math.min(MAX_BATCH_AUDIT, configuredConc, targets.length));
@@ -671,6 +675,7 @@ export default function App() {
         while (cursor < targets.length) {
           const current = targets[cursor++];
           await auditSingleDrawing(current);
+          setBatchRun((r) => (r ? { ...r, done: r.done + 1 } : r));
         }
       };
 
@@ -679,6 +684,7 @@ export default function App() {
       showToast(`批量审图完成：共处理 ${targets.length} 张图纸`, 'info');
     } finally {
       setIsBatchAuditing(false);
+      setBatchRun(null);
     }
   };
 
@@ -744,6 +750,17 @@ export default function App() {
     );
     if (fileArray.length === 0) return;
 
+    // V2.0.0: 队列最多 9 张，超出的文件不导入
+    const room = Math.max(0, MAX_QUEUE - drawings.length);
+    if (room === 0) {
+      showToast(`队列已满（最多 ${MAX_QUEUE} 张），请先移除图纸再导入。`, 'error');
+      return;
+    }
+    if (fileArray.length > room) {
+      showToast(`队列最多 ${MAX_QUEUE} 张，已导入前 ${room} 张，其余 ${fileArray.length - room} 张未导入。`, 'info');
+      fileArray.length = room;
+    }
+
     const newItems: DrawingItem[] = [];
     for (const file of fileArray) {
       const buf = await file.arrayBuffer();
@@ -777,14 +794,22 @@ export default function App() {
         'info',
       );
     } else if (newItems.length > 1) {
-      showToast(`已导入 ${newItems.length} 张图纸，可点击右上角橙色「批审」一键并发审图。`, 'info');
-      setCanvasViewMode('grid9');
+      showToast(`已导入 ${newItems.length} 张图纸，点击队列右侧「开始审核」并发审图。`, 'info');
+      setCanvasViewMode('single');
     } else {
       setCanvasViewMode('single');
     }
 
-    // Background render thumbnails for first 9 newly added drawings so 9-grid view looks sharp
+    // V2.0.0: 先快速生成队列缩略图，再预渲染大图
     void (async () => {
+      for (const item of newItems) {
+        try {
+          const thumb = await renderPdfThumbnail(item.pdfBytes, 640);
+          setDrawings((prev) => prev.map((d) => (d.id === item.id ? { ...d, thumbnailUrl: thumb } : d)));
+        } catch {
+          // 缩略图失败不影响审核
+        }
+      }
       for (const item of newItems.slice(0, MAX_BATCH_AUDIT)) {
         try {
           await ensureRenderedPage(item, 1);
@@ -1024,8 +1049,8 @@ export default function App() {
     }
   };
 
-  const handleRemoveDrawing = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleRemoveDrawing = (id: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
     clearCachesForIds([id]);
     setBatchSelectedIds((prev) => prev.filter((x) => x !== id));
     setDrawings((prev) => {
@@ -1149,12 +1174,12 @@ export default function App() {
             title="图纸审核工作台"
             className={`relative w-12 h-12 rounded-[15px] flex flex-col items-center justify-center gap-1 cursor-pointer flat-btn ${
               activeTab === 'workbench'
-                ? 'bg-white/[0.14] text-white ring-1 ring-[#FF6900]/70'
+                ? 'bg-white/[0.14] text-white ring-1 ring-[#2D5BFF]/70'
                 : 'text-slate-400 hover:text-white hover:bg-white/[0.08]'
             }`}
           >
             {activeTab === 'workbench' && (
-              <span className="absolute -left-2 top-3 bottom-3 w-[3px] rounded-r-full bg-[#FF6900]" />
+              <span className="absolute -left-2 top-3 bottom-3 w-[3px] rounded-r-full bg-[#2D5BFF]" />
             )}
             <IconReviewBlueprint className="w-[21px] h-[21px]" />
             <span className="text-[10px] leading-none font-semibold">审图</span>
@@ -1180,12 +1205,12 @@ export default function App() {
                     title={title}
                     className={`relative w-12 h-12 rounded-[15px] flex flex-col items-center justify-center gap-1 cursor-pointer flat-btn ${
                       active
-                        ? 'bg-white/[0.14] text-white ring-1 ring-[#FF6900]/70'
+                        ? 'bg-white/[0.14] text-white ring-1 ring-[#2D5BFF]/70'
                         : 'text-slate-400 hover:text-white hover:bg-white/[0.08]'
                     }`}
                   >
                     {active && (
-                      <span className="absolute -left-2 top-3 bottom-3 w-[3px] rounded-r-full bg-[#FF6900]" />
+                      <span className="absolute -left-2 top-3 bottom-3 w-[3px] rounded-r-full bg-[#2D5BFF]" />
                     )}
                     <Icon className="w-[21px] h-[21px]" />
                     <span className="text-[10px] leading-none font-semibold">{label}</span>
@@ -1261,7 +1286,7 @@ export default function App() {
                   title={`切换到${label}模式`}
                   className={`flat-btn w-full py-1 rounded-[10px] flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
                     active
-                      ? 'bg-[#FF6900] text-white'
+                      ? 'bg-[#2D5BFF] text-white'
                       : 'text-slate-400 hover:text-white hover:bg-white/[0.08]'
                   }`}
                 >
@@ -1288,7 +1313,7 @@ export default function App() {
             >
               <span
                 className={`w-2 h-2 rounded-full shrink-0 ${
-                  toastMsg.type === 'error' ? 'bg-white' : 'bg-[#FF6900]'
+                  toastMsg.type === 'error' ? 'bg-white' : 'bg-[#2D5BFF]'
                 }`}
               />
               <span>{toastMsg.text}</span>
@@ -1305,210 +1330,52 @@ export default function App() {
 
         {/* Main Content Area: Workbench */}
         {activeTab === 'workbench' && (
-          <div className="flex-1 flex min-h-0 min-w-0 overflow-hidden">
-            {/* Compact Collapsible Left Drawing Queue (210px · Sole PDF Upload Entry · Zero Duplicate Buttons) */}
+          <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden">
             {isQueueOpen && (
-              <aside
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setIsDragOver(true);
-                }}
-                onDragLeave={() => setIsDragOver(false)}
-                onDrop={handleDrop}
-                className={`w-[210px] shrink-0 bg-white dark:bg-[#151923] border-r border-black/[0.07] dark:border-white/[0.08] flex flex-col min-h-0 transition-colors ${
-                  isDragOver ? 'ring-2 ring-inset ring-[#FF6900] bg-[#FFF2E8]/40 dark:bg-[#FF6900]/10' : ''
-                }`}
-              >
-                <div className="h-[50px] px-3 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-1.5 shrink-0">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <h3 className="typo-h3 text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                      图纸队列
-                    </h3>
-                    <span className="px-1.5 py-0.5 rounded-full bg-[#FFF2E8] dark:bg-[#FF6900]/20 text-[#FF6900] text-[10px] font-mono font-bold tabular-nums">
-                      {drawings.length}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-0.5 shrink-0">
-                    {drawings.length > 0 && (
-                      <button
-                        type="button"
-                        disabled={isBatchAuditing}
-                        onClick={handleClearAllDrawings}
-                        className="p-1.5 rounded-[10px] text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-40 cursor-pointer"
-                        title="清空队列"
-                        aria-label="清空队列"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setIsQueueOpen(false)}
-                      className="p-1.5 rounded-[10px] text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-[#F4F5F7] dark:hover:bg-[#1C2230] cursor-pointer"
-                      title="收起队列（放大看图）"
-                      aria-label="收起队列"
-                    >
-                      <PanelLeftClose className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Quick Batch Selection Strip (up to 9) */}
-                {drawings.length > 0 && (
-                  <div className="px-3 py-1.5 border-b border-black/[0.05] dark:border-white/[0.07] bg-[#F7F8FA] dark:bg-[#1C2230]/50 flex items-center justify-between text-[11.5px]">
-                    <span className="font-mono text-slate-600 dark:text-slate-300 tabular-nums">
-                      批审 <strong className="text-[#FF6900]">{batchSelectedIds.length}</strong>/9
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (batchSelectedIds.length > 0) {
-                          setBatchSelectedIds([]);
-                        } else {
-                          setBatchSelectedIds(drawings.slice(0, MAX_BATCH_AUDIT).map((d) => d.id));
-                        }
-                      }}
-                      className="text-slate-600 dark:text-slate-300 hover:text-[#FF6900] font-semibold cursor-pointer"
-                    >
-                      {batchSelectedIds.length > 0 ? '清空勾选' : '选前9张'}
-                    </button>
-                  </div>
-                )}
-
-                <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
-                  {drawings.length === 0 && (
-                    <div className="px-2 py-12 text-center">
-                      <IconUploadPdf className="w-10 h-10 mx-auto mb-2.5 opacity-90" />
-                      <p className="typo-body font-semibold text-slate-700 dark:text-slate-200">
-                        队列为空
-                      </p>
-                      <p className="mt-1 text-[11.5px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                        支持多选或拖拽，单批最多并发审 9 张 PDF。
-                      </p>
-                    </div>
-                  )}
-
-                  {drawings.map((item) => {
-                    const active = item.id === selectedId;
-                    const isChecked = batchSelectedSet.has(item.id);
-                    const accentBar = auditingIds[item.id]
-                      ? 'bg-[#FF6900]'
-                      : item.error || item.report?.overallStatus === 'fail'
-                        ? 'bg-red-600'
-                        : item.report?.manualSignOff?.decision === 'approved' ||
-                            item.report?.overallStatus === 'pass'
-                          ? 'bg-emerald-500'
-                          : item.report?.overallStatus === 'warning'
-                            ? 'bg-amber-500'
-                            : 'bg-slate-300 dark:bg-slate-700';
-
-                    return (
-                      <div
-                        key={item.id}
-                        onClick={() => {
-                          setSelectedId(item.id);
-                          setCanvasViewMode('single');
-                          if (item.report) setIsInspectorOpen(true);
-                        }}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            setSelectedId(item.id);
-                            setCanvasViewMode('single');
-                          }
-                        }}
-                        className={`flat-btn group relative pl-2.5 pr-1.5 py-2 rounded-[14px] border flex items-start gap-2 cursor-pointer overflow-hidden ${
-                          active
-                            ? 'bg-[#FFF2E8]/75 dark:bg-[#FF6900]/14 border-[#FF6900]/45 text-slate-900 dark:text-white'
-                            : 'bg-white dark:bg-[#151923] border-black/[0.06] dark:border-white/[0.07] hover:border-black/[0.14] dark:hover:border-white/[0.16] text-slate-800 dark:text-slate-100'
-                        }`}
-                      >
-                        <span className={`absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full ${accentBar}`} />
-
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={() => toggleBatchSelection(item.id)}
-                          className="mt-0.5 rounded accent-[#FF6900] cursor-pointer shrink-0"
-                          title="勾选加入批量审核（单批最多 9 张）"
-                        />
-
-                        <div className="min-w-0 flex-1">
-                          <div
-                            className="text-[12px] font-mono truncate font-semibold"
-                            title={item.fileName}
-                          >
-                            {item.fileName}
-                          </div>
-                          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                            <span className="truncate">
-                              {item.report
-                                ? PART_CATEGORY_LABELS[item.report.resolvedCategory]
-                                : PART_CATEGORY_LABELS[item.requestedCategory]}
-                            </span>
-                            {item.report && (
-                              <>
-                                <span>·</span>
-                                <span
-                                  className={`font-mono tabular-nums font-semibold ${
-                                    item.report.manualSignOff?.decision === 'approved' ||
-                                    item.report.overallStatus === 'pass'
-                                      ? 'text-emerald-600 dark:text-emerald-400'
-                                      : item.report.failCount > 0
-                                        ? 'text-red-600 dark:text-red-400'
-                                        : 'text-amber-600 dark:text-amber-400'
-                                  }`}
-                                >
-                                  {item.report.manualSignOff &&
-                                  item.report.manualSignOff.decision !== 'pending'
-                                    ? SIGN_OFF_LABELS[item.report.manualSignOff.decision].replace(
-                                        '人工复核·',
-                                        '',
-                                      )
-                                    : item.report.failCount > 0
-                                      ? `${item.report.failCount}红`
-                                      : item.report.warningCount > 0
-                                        ? `${item.report.warningCount}复`
-                                        : '通过'}
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-0.5 pt-0.5 shrink-0">
-                          {renderItemStatus(item)}
-                          <button
-                            type="button"
-                            onClick={(e) => handleRemoveDrawing(item.id, e)}
-                            className="p-0.5 rounded-lg text-slate-400 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-red-600 transition-opacity cursor-pointer"
-                            title="移除"
-                            aria-label={`移除 ${item.fileName}`}
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Sole Upload Entry (No Duplicate Batch Button Here) */}
-                <div className="p-2.5 border-t border-black/[0.06] dark:border-white/[0.08] bg-[#F7F8FA] dark:bg-[#0D1017]/50 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="ios-btn w-full py-2.5 px-3 bg-[#14171F] hover:bg-[#232836] dark:bg-[#FF6900] dark:hover:bg-[#E85D00] text-white text-[12.5px] font-semibold flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <IconUploadPdf className="w-4 h-4 shrink-0" />
-                    <span>导入 PDF 图纸</span>
-                  </button>
-                </div>
-              </aside>
+              <div className="shrink-0 px-3 pt-3 pb-2 bg-[#E9EDF6] dark:bg-[#0D1017]">
+                <DrawingQueueTray
+                  items={drawings.map((d) => ({
+                    id: d.id,
+                    fileName: d.fileName,
+                    requestedCategory: d.requestedCategory,
+                    report: d.report,
+                    error: d.error,
+                    thumbnail: d.thumbnailUrl,
+                  }))}
+                  selectedId={selectedId}
+                  checkedIds={batchSelectedIds}
+                  auditingIds={auditingIds}
+                  isRunning={isBatchAuditing}
+                  runProgress={batchRun}
+                  isDragOver={isDragOver}
+                  onSelect={(id) => {
+                    setSelectedId(id);
+                    setCanvasViewMode('single');
+                    if (drawings.find((d) => d.id === id)?.report) setIsInspectorOpen(true);
+                  }}
+                  onToggleCheck={toggleBatchSelection}
+                  onToggleAll={() =>
+                    setBatchSelectedIds(
+                      batchSelectedIds.length === drawings.length
+                        ? []
+                        : drawings.slice(0, MAX_BATCH_AUDIT).map((d) => d.id),
+                    )
+                  }
+                  onRemove={(id) => handleRemoveDrawing(id)}
+                  onClearAll={handleClearAllDrawings}
+                  onUpload={() => fileInputRef.current?.click()}
+                  onStart={() => void handleBatchAuditAll()}
+                  onCollapse={() => setIsQueueOpen(false)}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDragOver(true);
+                  }}
+                  onDragLeave={() => setIsDragOver(false)}
+                  onDrop={handleDrop}
+                />
+              </div>
             )}
+            <div className="flex-1 flex min-h-0 min-w-0 overflow-hidden">
 
             {/* Center Maximized CAD Viewport / 9-Grid Overview */}
             <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
@@ -1576,6 +1443,7 @@ export default function App() {
                 hasActiveDrawing={Boolean(selectedDrawing && renderedPage)}
               />
             )}
+            </div>
           </div>
         )}
 

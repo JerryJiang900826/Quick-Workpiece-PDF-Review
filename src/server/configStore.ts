@@ -18,7 +18,17 @@ import {
 } from '../shared/ruleEngine';
 import { EngineRuntimeConfig } from './providers/types';
 
+/**
+ * 默认规则种子版本。种子版本升高时，loadRuleConfig 会一次性把新增的默认材质补进已有的 data/rules.json，
+ * 之后不再重复补入，因此管理员删除这些材质不会被还原。
+ *  v2 (V2.0.0): 新增 SPCC / A7075 / 镀锌板
+ */
+export const RULES_SEED_VERSION = 2;
+const V2_SEED_MATERIAL_IDS = ['mat-spcc', 'mat-a7075', 'mat-galvanized'];
+
 export interface PersistedRuleConfig {
+  /** 种子版本（缺省视为 1，即 V2.0.0 之前创建的规则文件） */
+  seedVersion?: number;
   version: number;
   updatedAt: string;
   updatedBy: string;
@@ -59,6 +69,7 @@ export function getDefaultEngineConfig(): EngineRuntimeConfig {
 
 function createDefaultConfig(): PersistedRuleConfig {
   return {
+    seedVersion: RULES_SEED_VERSION,
     version: 1,
     updatedAt: new Date().toISOString(),
     updatedBy: 'system',
@@ -96,14 +107,33 @@ export async function loadRuleConfig(): Promise<PersistedRuleConfig> {
     const raw = await fs.readFile(RULES_FILE, 'utf8');
     const parsed = JSON.parse(raw) as Partial<PersistedRuleConfig>;
     const defaults = createDefaultConfig();
-    return {
+    const parsedSeed = Number(parsed.seedVersion) || 1;
+    let materialRules =
+      Array.isArray(parsed.materialRules) && parsed.materialRules.length > 0
+        ? normalizeMaterialRules(parsed.materialRules)
+        : defaults.materialRules;
+    let seedMigrated = false;
+    if (parsedSeed < RULES_SEED_VERSION) {
+      // 一次性补入 V2.0.0 新增材质（已存在同 id 或同牌号则跳过，不覆盖管理员已有设置）
+      const existingIds = new Set(materialRules.map((m) => m.id));
+      const existingCodes = new Set(materialRules.map((m) => m.materialCode.trim().toUpperCase()));
+      const toAdd = normalizeMaterialRules(
+        DEFAULT_MATERIAL_RULES.filter(
+          (m) =>
+            V2_SEED_MATERIAL_IDS.includes(m.id) &&
+            !existingIds.has(m.id) &&
+            !existingCodes.has(m.materialCode.trim().toUpperCase()),
+        ),
+      );
+      materialRules = [...materialRules, ...toAdd];
+      seedMigrated = true;
+    }
+    const loaded: PersistedRuleConfig = {
+      seedVersion: Math.max(parsedSeed, RULES_SEED_VERSION),
       version: Number(parsed.version) || 1,
       updatedAt: parsed.updatedAt || defaults.updatedAt,
       updatedBy: parsed.updatedBy || 'system',
-      materialRules:
-        Array.isArray(parsed.materialRules) && parsed.materialRules.length > 0
-          ? normalizeMaterialRules(parsed.materialRules)
-          : defaults.materialRules,
+      materialRules,
       coreModuleConfigs: mergeCoreModuleConfigs(parsed.coreModuleConfigs),
       customRules: Array.isArray(parsed.customRules) ? parsed.customRules : defaults.customRules,
       engineConfig: {
@@ -122,6 +152,16 @@ export async function loadRuleConfig(): Promise<PersistedRuleConfig> {
         },
       },
     };
+    if (seedMigrated) {
+      // 迁移前先留一份快照，便于管理员回滚
+      await createSnapshot(
+        { ...loaded, seedVersion: parsedSeed, materialRules: normalizeMaterialRules(parsed.materialRules || []) } as PersistedRuleConfig,
+        'system',
+        'V2.0.0 升级：补入 SPCC / A7075 / 镀锌板（迁移前备份）',
+      ).catch(() => {});
+      await fs.writeFile(RULES_FILE, JSON.stringify(loaded, null, 2), 'utf8');
+    }
+    return loaded;
   } catch {
     const initial = createDefaultConfig();
     await fs.writeFile(RULES_FILE, JSON.stringify(initial, null, 2), 'utf8');

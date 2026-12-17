@@ -402,7 +402,7 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
               title="展开图纸队列"
               className="ios-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-black/[0.08] dark:border-white/[0.1] bg-[#F4F5F7] dark:bg-[#1C2230] text-[12px] font-semibold text-slate-800 dark:text-slate-100 hover:bg-[#EAECEF] shrink-0 cursor-pointer"
             >
-              <PanelLeftOpen className="w-3.5 h-3.5 text-[#FF6900]" />
+              <PanelLeftOpen className="w-3.5 h-3.5 text-[#2D5BFF]" />
               <span className="font-mono tabular-nums">{queueCount}</span>
             </button>
           )}
@@ -428,7 +428,7 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
               title="九宫格多图看板（同屏最多 9 张并发审图）"
               className={`ios-segment flat-btn inline-flex items-center gap-1 px-2.5 py-1 text-[12px] font-semibold whitespace-nowrap cursor-pointer ${
                 viewMode === 'grid9'
-                  ? 'bg-white dark:bg-[#252D3E] text-[#FF6900] shadow-xs'
+                  ? 'bg-white dark:bg-[#252D3E] text-[#2D5BFF] shadow-xs'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
@@ -470,7 +470,7 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
                 className={`ios-segment flat-btn px-2.5 py-1 text-[12px] font-semibold whitespace-nowrap cursor-pointer ${
                   auditMode === mode
                     ? mode === 'strict'
-                      ? 'bg-[#14171F] dark:bg-[#FF6900] text-white'
+                      ? 'bg-[#14171F] dark:bg-[#2D5BFF] text-white'
                       : 'bg-white dark:bg-[#252D3E] text-slate-900 dark:text-white shadow-xs'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
@@ -494,7 +494,7 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
               }}
               className={`ios-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[12px] font-semibold border whitespace-nowrap cursor-pointer disabled:opacity-40 ${
                 isDrawMode
-                  ? 'border-[#FF6900] bg-[#FF6900] text-white'
+                  ? 'border-[#2D5BFF] bg-[#2D5BFF] text-white'
                   : 'border-black/[0.08] dark:border-white/[0.1] bg-[#F4F5F7] dark:bg-[#1C2230] text-slate-800 dark:text-slate-100 hover:bg-[#EAECEF]'
               }`}
               title="在图面拖拽框选添加人工批注（快捷键 M）"
@@ -516,40 +516,7 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
             </button>
           )}
 
-          {viewMode === 'single' && (
-            <button
-              type="button"
-              disabled={!renderedPage || isAuditing || isRenderingPdf}
-              onClick={onRunAudit}
-              className="ios-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold text-white bg-[#14171F] hover:bg-[#232836] dark:bg-white dark:text-[#14171F] dark:hover:bg-slate-200 disabled:bg-slate-200 dark:disabled:bg-[#1C2230] disabled:text-slate-400 whitespace-nowrap cursor-pointer"
-              title="审核当前图纸（快捷键 Ctrl+Enter）"
-            >
-              {isAuditing ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <IconSingleAudit className="w-4 h-4 shrink-0" />
-              )}
-              <span>{isAuditing ? '审核中' : report ? '重审当前' : '审当前图'}</span>
-            </button>
-          )}
-
-          {/* Sole Batch Audit CTA (Up to 9 Drawings · Unique Brand Orange Accent) */}
-          <button
-            type="button"
-            disabled={isBatchAuditing || batchTargetCount === 0}
-            onClick={onBatchAudit}
-            className="ios-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-semibold text-white bg-[#FF6900] hover:bg-[#E85D00] disabled:bg-slate-200 dark:disabled:bg-[#1C2230] disabled:text-slate-400 whitespace-nowrap cursor-pointer"
-            title="一次最多并发审核 9 张图纸"
-          >
-            {isBatchAuditing ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <IconBatchNine className="w-4 h-4 shrink-0" />
-            )}
-            <span>
-              {isBatchAuditing ? '批审中...' : `批审 (${Math.min(9, batchTargetCount)}/9)`}
-            </span>
-          </button>
+          {/* V2.0.0: 审核入口已统一到顶部队列的「开始审核」，此处不再重复放置 */}
 
           {onToggleInspector && (
             <button
@@ -559,7 +526,7 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
               className={`ios-btn p-1.5 border cursor-pointer ${
                 isInspectorOpen
                   ? 'border-black/[0.08] dark:border-white/[0.1] bg-[#F4F5F7] dark:bg-[#1C2230] text-slate-700 dark:text-slate-200 hover:bg-[#EAECEF]'
-                  : 'border-[#FF6900]/35 bg-[#FFF2E8] dark:bg-[#FF6900]/15 text-[#FF6900]'
+                  : 'border-[#2D5BFF]/35 bg-[#E4EAFF] dark:bg-[#2D5BFF]/15 text-[#2D5BFF]'
               }`}
             >
               {isInspectorOpen ? (
@@ -608,11 +575,11 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
                     多图并发审图看板（单批最多 9 张）
                   </h2>
                   <p className="text-[11.5px] text-slate-500 dark:text-slate-400">
-                    勾选图纸后点击右上角「批审」一键并行审核；点击任意卡片即刻切换单图大图精审。
+                    在顶部队列勾选图纸后点击「开始审核」并行审核；点击任意卡片即刻切换单图大图精审。
                   </p>
                 </div>
               </div>
-              <span className="px-3 py-1 rounded-full bg-[#FFF2E8] dark:bg-[#FF6900]/18 text-[#FF6900] text-[12px] font-mono font-semibold tabular-nums">
+              <span className="px-3 py-1 rounded-full bg-[#E4EAFF] dark:bg-[#2D5BFF]/18 text-[#2D5BFF] text-[12px] font-mono font-semibold tabular-nums">
                 已选 {Math.min(9, batchTargetCount)} / 9 张
               </span>
             </div>
@@ -622,7 +589,7 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
                 <IconUploadPdf className="w-12 h-12 mx-auto mb-3" />
                 <h3 className="typo-h2 text-slate-900 dark:text-slate-100">拖入最多 9 张工程图 PDF</h3>
                 <p className="mt-1 typo-caption text-slate-500 dark:text-slate-400">
-                  从左侧队列底部导入或直接拖入画布，自动生成九宫格并支持并发审图
+                  从顶部队列导入或直接拖入画布，自动生成九宫格并支持并发审图
                 </p>
               </div>
             ) : (
@@ -630,7 +597,7 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
                 {gridItems.slice(0, 9).map((item, index) => {
                   const isCurrent = item.id === selectedDrawingId;
                   const statusBadge = item.isAuditing ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFF2E8] dark:bg-[#FF6900]/20 text-[#FF6900] text-[11px] font-semibold">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E4EAFF] dark:bg-[#2D5BFF]/20 text-[#2D5BFF] text-[11px] font-semibold">
                       <Loader2 className="w-3 h-3 animate-spin" />
                       审核中
                     </span>
@@ -669,7 +636,7 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
                       onClick={() => onSelectGridDrawing(item.id)}
                       className={`ios-card group bg-white dark:bg-[#151923] overflow-hidden cursor-pointer transition-all flex flex-col ${
                         isCurrent
-                          ? 'ring-2 ring-[#FF6900]/55 border-[#FF6900]'
+                          ? 'ring-2 ring-[#2D5BFF]/55 border-[#2D5BFF]'
                           : 'hover:border-black/[0.18] dark:hover:border-white/[0.2]'
                       }`}
                     >
@@ -685,7 +652,7 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
                             type="checkbox"
                             checked={item.isBatchChecked}
                             onChange={() => onToggleBatchCheck(item.id)}
-                            className="rounded accent-[#FF6900]"
+                            className="rounded accent-[#2D5BFF]"
                           />
                           <span>批审</span>
                         </label>
@@ -705,7 +672,7 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
 
                         {item.isAuditing && (
                           <div className="absolute inset-0 bg-[#14171F]/55 flex flex-col items-center justify-center gap-1.5 px-3 text-center">
-                            <Loader2 className="w-5 h-5 animate-spin text-[#FF6900]" />
+                            <Loader2 className="w-5 h-5 animate-spin text-[#2D5BFF]" />
                             <span className="text-[11px] text-white font-medium line-clamp-2">
                               {item.progressMessage || '正在审图...'}
                             </span>
@@ -755,7 +722,7 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
 
             {isRenderingPdf && (
               <div className="flex items-center gap-2.5 text-slate-800 dark:text-slate-100 bg-white/95 dark:bg-[#141822]/95 px-5 py-3.5 rounded-2xl border border-[#E5E8F0] dark:border-[#252E42]">
-                <Loader2 className="w-4 h-4 animate-spin text-[#FF6900]" />
+                <Loader2 className="w-4 h-4 animate-spin text-[#2D5BFF]" />
                 <span className="typo-body font-semibold">正在高清渲染工程图纸...</span>
               </div>
             )}
@@ -770,14 +737,14 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
             {/* Apple iOS Continuous-Corner Empty Stage Card */}
             {!isRenderingPdf && !renderError && !renderedPage && (
               <div className="ios-card max-w-md text-center px-8 py-9 bg-white/95 dark:bg-[#151923]/95">
-                <div className="w-16 h-16 mx-auto mb-4 rounded-[18px] bg-[#FFF2E8] dark:bg-[#FF6900]/16 border border-[#FF6900]/20 flex items-center justify-center">
+                <div className="w-16 h-16 mx-auto mb-4 rounded-[18px] bg-[#E4EAFF] dark:bg-[#2D5BFF]/16 border border-[#2D5BFF]/20 flex items-center justify-center">
                   <IconUploadPdf className="w-10 h-10" />
                 </div>
                 <h2 className="typo-h2 text-slate-900 dark:text-slate-100">
                   拖入工程图 PDF，一键快捷审图
                 </h2>
                 <p className="mt-2 typo-caption text-slate-500 dark:text-slate-400 leading-relaxed">
-                  支持一次批量导入并并发审核最多 <span className="font-mono font-bold text-[#FF6900]">9</span> 张 2D 矢量工程图，智能排查漏标与规范异常。
+                  支持一次批量导入并并发审核最多 <span className="font-mono font-bold text-[#2D5BFF]">9</span> 张 2D 矢量工程图，智能排查漏标与规范异常。
                 </p>
                 <div className="mt-5 flex items-center justify-center gap-2 text-[11.5px] text-slate-600 dark:text-slate-300">
                   <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#F4F5F7] dark:bg-[#1C2230]">
@@ -946,7 +913,7 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
                     <select
                       value={manualCategory}
                       onChange={(e) => setManualCategory(e.target.value as DefectCategory)}
-                      className="px-2.5 py-1 border border-[#E5E8F0] dark:border-[#34415C] rounded-xl text-[12px] text-slate-900 dark:text-slate-100 bg-white dark:bg-[#0C0F16] focus:outline-none focus:border-[#FF6900]"
+                      className="px-2.5 py-1 border border-[#E5E8F0] dark:border-[#34415C] rounded-xl text-[12px] text-slate-900 dark:text-slate-100 bg-white dark:bg-[#0C0F16] focus:outline-none focus:border-[#2D5BFF]"
                     >
                       {DEFECT_CATEGORY_OPTIONS.map((cat) => (
                         <option key={cat} value={cat}>
@@ -967,12 +934,12 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
                       if (e.key === 'Enter') handleConfirmManualAnnotation();
                     }}
                     placeholder="输入批注说明（如：孔缺十字中心线 / 此处尺寸已核对通过）"
-                    className="flex-1 px-3 py-1.5 text-[12px] border border-[#E5E8F0] dark:border-[#34415C] rounded-xl bg-white dark:bg-[#0C0F16] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#FF6900]"
+                    className="flex-1 px-3 py-1.5 text-[12px] border border-[#E5E8F0] dark:border-[#34415C] rounded-xl bg-white dark:bg-[#0C0F16] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#2D5BFF]"
                   />
                   <button
                     type="button"
                     onClick={handleConfirmManualAnnotation}
-                    className="flat-btn inline-flex items-center gap-1 px-3.5 py-1.5 text-[12px] font-semibold text-white bg-[#FF6900] hover:bg-[#E85D00] rounded-xl whitespace-nowrap cursor-pointer"
+                    className="flat-btn inline-flex items-center gap-1 px-3.5 py-1.5 text-[12px] font-semibold text-white bg-[#2D5BFF] hover:bg-[#1F46D6] rounded-xl whitespace-nowrap cursor-pointer"
                   >
                     <Check className="w-3.5 h-3.5" />
                     <span>保存</span>
@@ -1090,7 +1057,7 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
                   <button
                     type="button"
                     onClick={handleResetView}
-                    className="p-1.5 text-slate-600 dark:text-slate-300 hover:text-[#FF6900] border-l border-black/[0.08] dark:border-white/[0.1] cursor-pointer"
+                    className="p-1.5 text-slate-600 dark:text-slate-300 hover:text-[#2D5BFF] border-l border-black/[0.08] dark:border-white/[0.1] cursor-pointer"
                     title="适配窗口（快捷键 0）"
                     aria-label="适配窗口"
                   >
@@ -1103,7 +1070,7 @@ export const CadPdfViewer: React.FC<CadPdfViewerProps> = ({
             {isAuditing && (
               <div className="absolute inset-0 bg-[#151821]/25 dark:bg-black/50 flex items-center justify-center z-30">
                 <div className="bg-white dark:bg-[#141822] border border-[#E5E8F0] dark:border-[#34415C] rounded-2xl px-5 py-4 flex items-center gap-3">
-                  <Loader2 className="w-5 h-5 animate-spin text-[#FF6900] shrink-0" />
+                  <Loader2 className="w-5 h-5 animate-spin text-[#2D5BFF] shrink-0" />
                   <div>
                     <p className="typo-h3 text-slate-900 dark:text-slate-100">正在执行 AI 自动审图</p>
                     <p className="typo-caption text-slate-500 dark:text-slate-400 mt-0.5">

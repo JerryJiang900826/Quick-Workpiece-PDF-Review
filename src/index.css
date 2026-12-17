@@ -10,16 +10,16 @@
 
 :root {
   color-scheme: light;
-  /* Restrained 3-tone flagship palette: Obsidian #14171F × Vibrant Orange #FF6900 × Cloud White */
+  /* Restrained 3-tone flagship palette: Obsidian #14171F × Vibrant Orange #2D5BFF × Cloud White */
   --mi-bg: #f4f5f7;
   --mi-surface: #ffffff;
   --mi-surface-subtle: #f5f6f8;
   --mi-surface-hover: #eceef2;
   --mi-border: rgba(15, 23, 42, 0.08);
   --mi-border-strong: rgba(15, 23, 42, 0.14);
-  --mi-accent: #ff6900;
-  --mi-accent-hover: #e85d00;
-  --mi-accent-soft: #fff2e8;
+  --mi-accent: #2D5BFF;
+  --mi-accent-hover: #1F46D6;
+  --mi-accent-soft: #E4EAFF;
   --mi-rail: #14171f;
   --mi-ink: #111827;
   --mi-ink-muted: #5b6472;
@@ -33,9 +33,9 @@
   --mi-surface-hover: #252d3e;
   --mi-border: rgba(255, 255, 255, 0.08);
   --mi-border-strong: rgba(255, 255, 255, 0.16);
-  --mi-accent: #ff7a1a;
-  --mi-accent-hover: #ff8c38;
-  --mi-accent-soft: rgba(255, 105, 0, 0.16);
+  --mi-accent: #4A74FF;
+  --mi-accent-hover: #6B8CFF;
+  --mi-accent-soft: rgba(45, 91, 255, 0.16);
   --mi-rail: #090b10;
   --mi-ink: #f3f5f8;
   --mi-ink-muted: #94a0b4;
@@ -178,7 +178,7 @@
   background-color: #eceef3;
   background-image:
     radial-gradient(60% 56% at 10% 8%, rgba(20, 23, 31, 0.06) 0%, rgba(20, 23, 31, 0) 68%),
-    radial-gradient(50% 52% at 92% 92%, rgba(255, 105, 0, 0.11) 0%, rgba(255, 105, 0, 0) 70%),
+    radial-gradient(50% 52% at 92% 92%, rgba(45, 91, 255, 0.11) 0%, rgba(45, 91, 255, 0) 70%),
     linear-gradient(145deg, #f0f2f6 0%, #e9ecf2 54%, #f4efe9 100%);
 }
 
@@ -186,8 +186,17 @@
   background-color: #0b0e14;
   background-image:
     radial-gradient(58% 54% at 10% 8%, rgba(148, 163, 184, 0.09) 0%, rgba(148, 163, 184, 0) 68%),
-    radial-gradient(48% 50% at 92% 92%, rgba(255, 105, 0, 0.14) 0%, rgba(255, 105, 0, 0) 70%),
+    radial-gradient(48% 50% at 92% 92%, rgba(45, 91, 255, 0.14) 0%, rgba(45, 91, 255, 0) 70%),
     linear-gradient(145deg, #10141f 0%, #0b0e14 55%, #16110e 100%);
+}
+
+/* V2.0.0 深色图纸舞台：深蓝底 + 细网格，白色图纸在其上对比最强（亮/暗主题通用） */
+.stage-grid-bg {
+  background-color: #141e33;
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.07) 1px, transparent 1px);
+  background-size: 24px 24px;
 }
 
 .tabular-nums {

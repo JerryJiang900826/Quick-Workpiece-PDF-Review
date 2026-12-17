@@ -118,6 +118,8 @@ export interface MaterialRule {
   hardnessLocation: HardnessRequirementLocation;
   hardnessHint: string;
   notes: string;
+  /** V2.0.0: 新增材质尚未由管理员配置表处/硬度要求，当前按不限制处理 */
+  pendingSetup?: boolean;
 }
 
 export interface CustomAuditRule {

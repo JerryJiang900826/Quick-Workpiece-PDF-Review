@@ -227,13 +227,13 @@ export const MaterialMatrixView: React.FC<MaterialMatrixViewProps> = ({
       {/* Page Header (Xiaomi HyperOS Rounded Contrast Banner) */}
       <div className="flex flex-wrap items-center justify-between gap-4 p-5 rounded-2xl bg-white/95 dark:bg-[#141822]/95 border border-white dark:border-[#252E42]">
         <div className="flex items-start gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-[#FFF2E8] dark:bg-[#2E1D12] border border-[#FF6900]/25 flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-[#E4EAFF] dark:bg-[#2E1D12] border border-[#2D5BFF]/25 flex items-center justify-center shrink-0">
             <IconMaterialPalette className="w-6 h-6" />
           </div>
           <div>
             <div className="flex items-center gap-2">
               <h1 className="typo-h1 text-slate-900 dark:text-slate-100">材质工艺规范矩阵</h1>
-              <span className="px-2 py-0.5 rounded-full bg-[#FFF2E8] dark:bg-[#2E1D12] text-[#FF6900] text-[11px] font-mono font-bold tabular-nums">
+              <span className="px-2 py-0.5 rounded-full bg-[#E4EAFF] dark:bg-[#2E1D12] text-[#2D5BFF] text-[11px] font-mono font-bold tabular-nums">
                 {normalizedRules.length} 项材质
               </span>
             </div>
@@ -257,7 +257,7 @@ export const MaterialMatrixView: React.FC<MaterialMatrixViewProps> = ({
               <button
                 type="button"
                 onClick={startAdd}
-                className="flat-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-semibold text-white bg-[#FF6900] hover:bg-[#E85D00] rounded-xl whitespace-nowrap cursor-pointer"
+                className="flat-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-semibold text-white bg-[#2D5BFF] hover:bg-[#1F46D6] rounded-xl whitespace-nowrap cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>新增材质规范</span>
@@ -267,9 +267,9 @@ export const MaterialMatrixView: React.FC<MaterialMatrixViewProps> = ({
             <button
               type="button"
               onClick={onRequestAdminUnlock}
-              className="flat-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-semibold text-white bg-[#151821] hover:bg-[#242A3B] dark:bg-[#FF6900] rounded-xl whitespace-nowrap cursor-pointer"
+              className="flat-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-semibold text-white bg-[#151821] hover:bg-[#242A3B] dark:bg-[#2D5BFF] rounded-xl whitespace-nowrap cursor-pointer"
             >
-              <Lock className="w-3.5 h-3.5 text-[#FF6900] dark:text-white" />
+              <Lock className="w-3.5 h-3.5 text-[#2D5BFF] dark:text-white" />
               <span>只读模式 · 解锁管理员</span>
             </button>
           )}
@@ -517,6 +517,11 @@ export const MaterialMatrixView: React.FC<MaterialMatrixViewProps> = ({
                   >
                     <td className="py-3 px-4 align-top font-mono font-bold text-[13px] text-slate-900 dark:text-slate-100 break-words">
                       {rule.materialCode}
+                      {rule.pendingSetup && (
+                        <span className="ml-2 align-middle inline-block rounded-full bg-[#FFE8CC] dark:bg-[#4A2E0B] px-2 py-0.5 font-sans text-[11px] font-bold text-[#8A4300] dark:text-[#FFC27A]">
+                          待管理员设置
+                        </span>
+                      )}
                     </td>
 
                     {/* Compact Tag Aliases */}

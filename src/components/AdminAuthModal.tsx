@@ -303,7 +303,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
   };
 
   const inputCls =
-    'w-full px-3 py-2 text-[13px] border border-black/[0.1] dark:border-white/[0.12] rounded-[12px] bg-white dark:bg-[#0D1017] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#FF6900]';
+    'w-full px-3 py-2 text-[13px] border border-black/[0.1] dark:border-white/[0.12] rounded-[12px] bg-white dark:bg-[#0D1017] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#2D5BFF]';
 
   return (
     <div
@@ -320,7 +320,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
             {authStatus.authenticated ? (
               <ShieldCheck className="w-4 h-4 text-emerald-400" />
             ) : (
-              <Shield className="w-4 h-4 text-[#FF6900]" />
+              <Shield className="w-4 h-4 text-[#2D5BFF]" />
             )}
             <h2 className="typo-h2 text-white">管理员控制台</h2>
           </div>
@@ -355,14 +355,14 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
                 }}
                 className={`relative py-2.5 inline-flex items-center gap-1.5 text-[13px] font-semibold cursor-pointer ${
                   active
-                    ? 'text-[#FF6900]'
+                    ? 'text-[#2D5BFF]'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
                 <span>{label}</span>
                 {active && (
-                  <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#FF6900]" />
+                  <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#2D5BFF]" />
                 )}
               </button>
             );
@@ -426,7 +426,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
                   <button
                     type="submit"
                     disabled={busy}
-                    className="ios-btn w-full py-2.5 text-[13px] font-semibold text-white bg-[#FF6900] hover:bg-[#E85D00] cursor-pointer disabled:opacity-50"
+                    className="ios-btn w-full py-2.5 text-[13px] font-semibold text-white bg-[#2D5BFF] hover:bg-[#1F46D6] cursor-pointer disabled:opacity-50"
                   >
                     {busy ? '正在初始化...' : '完成初始化并解锁管理员'}
                   </button>
@@ -434,7 +434,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
               ) : !authStatus.authenticated ? (
                 <form onSubmit={handleLogin} className="space-y-3">
                   <div className="p-3 bg-[#F4F5F7] dark:bg-[#1C2230] border border-black/[0.06] dark:border-white/[0.08] rounded-[14px] text-[12px] text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                    <Lock className="w-4 h-4 text-[#FF6900] shrink-0" />
+                    <Lock className="w-4 h-4 text-[#2D5BFF] shrink-0" />
                     <span>材质工艺规范与后台审图规则仅对管理员开放。输入口令解锁后台。</span>
                   </div>
                   <div>
@@ -453,7 +453,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
                   <button
                     type="submit"
                     disabled={busy}
-                    className="ios-btn w-full py-2.5 inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold text-white bg-[#FF6900] hover:bg-[#E85D00] cursor-pointer disabled:opacity-50"
+                    className="ios-btn w-full py-2.5 inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold text-white bg-[#2D5BFF] hover:bg-[#1F46D6] cursor-pointer disabled:opacity-50"
                   >
                     <Unlock className="w-3.5 h-3.5" />
                     <span>{busy ? '验证中...' : '解锁管理员后台'}</span>
@@ -487,7 +487,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenAdminPage('materials')}
-                        className="ios-btn p-3 text-left bg-[#F4F5F7] dark:bg-[#1C2230] hover:bg-[#FFF2E8] dark:hover:bg-[#FF6900]/15 border border-black/[0.06] dark:border-white/[0.08] flex items-center gap-2.5 cursor-pointer"
+                        className="ios-btn p-3 text-left bg-[#F4F5F7] dark:bg-[#1C2230] hover:bg-[#E4EAFF] dark:hover:bg-[#2D5BFF]/15 border border-black/[0.06] dark:border-white/[0.08] flex items-center gap-2.5 cursor-pointer"
                       >
                         <IconMaterialPalette className="w-6 h-6 shrink-0" />
                         <div>
@@ -502,7 +502,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenAdminPage('extensions')}
-                        className="ios-btn p-3 text-left bg-[#F4F5F7] dark:bg-[#1C2230] hover:bg-[#FFF2E8] dark:hover:bg-[#FF6900]/15 border border-black/[0.06] dark:border-white/[0.08] flex items-center gap-2.5 cursor-pointer"
+                        className="ios-btn p-3 text-left bg-[#F4F5F7] dark:bg-[#1C2230] hover:bg-[#E4EAFF] dark:hover:bg-[#2D5BFF]/15 border border-black/[0.06] dark:border-white/[0.08] flex items-center gap-2.5 cursor-pointer"
                       >
                         <IconRuleGears className="w-6 h-6 shrink-0" />
                         <div>
@@ -533,7 +533,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
                       disabled={busy}
                       className={`ios-btn px-3 py-1 text-[12px] font-semibold border cursor-pointer ${
                         authStatus.requireAdminForRules
-                          ? 'bg-[#FF6900] text-white border-[#FF6900]'
+                          ? 'bg-[#2D5BFF] text-white border-[#2D5BFF]'
                           : 'bg-white dark:bg-[#1C2230] text-slate-700 dark:text-slate-300 border-black/[0.1]'
                       }`}
                     >
