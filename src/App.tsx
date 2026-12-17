@@ -60,6 +60,7 @@ import { MaterialMatrixView } from './components/MaterialMatrixView';
 import { ExtensionRulesView } from './components/ExtensionRulesView';
 import { AdminAuthModal } from './components/AdminAuthModal';
 import { DrawingQueueTray, MAX_QUEUE } from './components/DrawingQueueTray';
+import { MdiIcon } from './components/MdiIcon';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 
@@ -215,6 +216,17 @@ export default function App() {
   const [isBatchAuditing, setIsBatchAuditing] = useState(false);
   const [activeCheckId, setActiveCheckId] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  useEffect(() => {
+    if (!isSettingsOpen) return;
+    const close = (e: MouseEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && el.closest('[data-settings-pop]')) return;
+      setIsSettingsOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [isSettingsOpen]);
   const [batchRun, setBatchRun] = useState<{ done: number; total: number } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -1136,7 +1148,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen h-screen flex bg-[#F4F5F7] dark:bg-[#0D1017] text-slate-900 dark:text-slate-100 overflow-hidden">
+    <div className="min-h-screen h-screen flex bg-[#E9EDF6] dark:bg-[#0D1017] text-[#0B1220] dark:text-slate-100 overflow-hidden">
       <input
         ref={fileInputRef}
         type="file"
@@ -1151,152 +1163,126 @@ export default function App() {
         }}
       />
 
-      {/* Leftmost 66px Obsidian Rail (iOS Squircle Corners · Restrained 3-Tone Palette) */}
+      {/* V2.0.0 左侧导航：92px 深色，大图标方块 + 文字，当前页钴蓝 */}
       <nav
         aria-label="主导航"
-        className="w-[66px] shrink-0 bg-[#14171F] dark:bg-[#090B10] border-r border-white/[0.08] flex flex-col items-center justify-between py-3 z-30 select-none"
+        className="w-[92px] shrink-0 bg-[#0B1220] flex flex-col items-center gap-3.5 py-[18px] z-30 select-none"
       >
-        <div className="flex flex-col items-center gap-2 w-full">
-          {/* Mi-Home Inspired Tech Minimalist ST Brand Emblem */}
-          <button
-            type="button"
-            onClick={() => setActiveTab('workbench')}
-            title="审图 ST · 加工件 PDF 快捷审图工作台"
-            className="w-10 h-10 rounded-[12px] overflow-hidden cursor-pointer flat-btn hover:brightness-105 mb-1.5"
-          >
-            <BrandLogoST className="w-10 h-10" />
-          </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('workbench')}
+          title="加工件 PDF 快捷审图"
+          aria-label="回到审图工作台"
+          className="w-[52px] h-[52px] rounded-[18px] bg-[#FFD21F] text-[#0B1220] flex items-center justify-center mb-2.5 cursor-pointer"
+        >
+          <MdiIcon name="cubeScan" size={30} />
+        </button>
 
-          {/* Workbench Entry (Always Visible) */}
-          <button
-            type="button"
-            onClick={() => setActiveTab('workbench')}
-            title="图纸审核工作台"
-            className={`relative w-12 h-12 rounded-[15px] flex flex-col items-center justify-center gap-1 cursor-pointer flat-btn ${
-              activeTab === 'workbench'
-                ? 'bg-white/[0.14] text-white ring-1 ring-[#2D5BFF]/70'
-                : 'text-slate-400 hover:text-white hover:bg-white/[0.08]'
-            }`}
-          >
-            {activeTab === 'workbench' && (
-              <span className="absolute -left-2 top-3 bottom-3 w-[3px] rounded-r-full bg-[#2D5BFF]" />
-            )}
-            <IconReviewBlueprint className="w-[21px] h-[21px]" />
-            <span className="text-[10px] leading-none font-semibold">审图</span>
-          </button>
-
-          {/* Admin-Only Background Modules (Strictly Hidden for Normal Users) */}
-          {isAdminAuthenticated && (
-            <>
-              <div className="w-7 h-px bg-white/10 my-1" />
-              <span className="text-[9px] font-medium text-slate-500 tracking-wider">后台</span>
-              {(
-                [
-                  { id: 'materials', label: '材质', title: '管理员后台：材质工艺规范矩阵', Icon: IconMaterialPalette },
-                  { id: 'extensions', label: '规则', title: '管理员后台：审图核心模块与扩展规则', Icon: IconRuleGears },
-                ] as const
-              ).map(({ id, label, title, Icon }) => {
-                const active = activeTab === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setActiveTab(id)}
-                    title={title}
-                    className={`relative w-12 h-12 rounded-[15px] flex flex-col items-center justify-center gap-1 cursor-pointer flat-btn ${
-                      active
-                        ? 'bg-white/[0.14] text-white ring-1 ring-[#2D5BFF]/70'
-                        : 'text-slate-400 hover:text-white hover:bg-white/[0.08]'
-                    }`}
-                  >
-                    {active && (
-                      <span className="absolute -left-2 top-3 bottom-3 w-[3px] rounded-r-full bg-[#2D5BFF]" />
-                    )}
-                    <Icon className="w-[21px] h-[21px]" />
-                    <span className="text-[10px] leading-none font-semibold">{label}</span>
-                  </button>
-                );
-              })}
-
+        {(
+          [
+            { id: 'workbench', label: '审图', icon: 'clipboardCheck', active: activeTab === 'workbench', show: true },
+            {
+              id: 'materials',
+              label: '管理后台',
+              icon: 'shieldCheck',
+              active: activeTab === 'materials' || activeTab === 'extensions',
+              show: isAdminAuthenticated,
+            },
+          ] as const
+        )
+          .filter((it) => it.show)
+          .map((it) => (
+            <React.Fragment key={it.id}>
+              {it.id === 'materials' && <span className="flex-1" />}
               <button
                 type="button"
-                onClick={() => openAdminModal('engine')}
-                title={`管理员后台：AI 审图引擎（当前 ${activeEngineLabel}）`}
-                className="flat-btn w-12 h-11 rounded-[15px] flex flex-col items-center justify-center gap-0.5 text-slate-300 hover:text-white hover:bg-white/[0.08] cursor-pointer"
+                onClick={() => setActiveTab(it.id)}
+                aria-current={it.active ? 'page' : undefined}
+                title={it.id === 'materials' ? '管理后台：材质规范、审图规则、AI 引擎' : '图纸审核工作台'}
+                className={`flex flex-col items-center gap-1.5 w-[76px] text-[12px] leading-4 font-semibold cursor-pointer ${
+                  it.active ? 'text-white' : 'text-[#9AA7C2] hover:text-white'
+                }`}
               >
-                <IconAiChip className="w-5 h-5" />
-                <span className="text-[9px] font-mono leading-none font-semibold uppercase text-slate-300">
-                  {engineConfig?.activeEngine === 'gemini-api'
-                    ? 'API'
-                    : engineConfig?.activeEngine === 'openai-compat'
-                      ? 'OAI'
-                      : 'agy'}
+                <span
+                  className={`w-[52px] h-[52px] rounded-[18px] flex items-center justify-center ${
+                    it.active ? 'bg-[#2D5BFF] text-white' : 'bg-white/[0.08] hover:bg-white/[0.16]'
+                  }`}
+                >
+                  <MdiIcon name={it.icon} size={28} />
                 </span>
+                {it.label}
               </button>
-            </>
+            </React.Fragment>
+          ))}
+        {!isAdminAuthenticated && <span className="flex-1" />}
+
+        <div className="relative" data-settings-pop>
+          <button
+            type="button"
+            onClick={() => setIsSettingsOpen((v) => !v)}
+            aria-label="设置"
+            aria-expanded={isSettingsOpen}
+            className="flex flex-col items-center gap-1.5 w-[76px] text-[12px] leading-4 font-semibold text-[#9AA7C2] hover:text-white cursor-pointer"
+          >
+            <span className="w-[52px] h-[52px] rounded-[18px] bg-white/[0.08] hover:bg-white/[0.16] flex items-center justify-center">
+              <MdiIcon name="cog" size={28} />
+            </span>
+            设置
+          </button>
+          {isSettingsOpen && (
+            <div className="absolute left-[84px] bottom-0 z-50 w-[220px] rounded-[22px] bg-white dark:bg-[#171C28] text-[#0B1220] dark:text-slate-100 shadow-[0_12px_32px_rgba(11,18,32,0.28)] p-3 space-y-3">
+              <div>
+                <div className="text-[12px] font-bold text-[#566074] dark:text-slate-400 mb-1.5">显示模式</div>
+                <div role="group" aria-label="显示模式切换" className="flex gap-1 p-1 rounded-2xl bg-[#EEF1F8] dark:bg-[#232A3B]">
+                  {(
+                    [
+                      { id: 'light', label: '浅色', Icon: Sun },
+                      { id: 'dark', label: '深色', Icon: Moon },
+                      { id: 'system', label: '跟随', Icon: Monitor },
+                    ] as const
+                  ).map(({ id, label, Icon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setThemeMode(id)}
+                      aria-pressed={themeMode === id}
+                      className={`flex-1 flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-[12px] font-semibold cursor-pointer ${
+                        themeMode === id ? 'bg-[#0B1220] text-white dark:bg-[#2D5BFF]' : 'text-[#3F4A60] dark:text-slate-300'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <PWAInstallButton variant="button" />
+            </div>
           )}
         </div>
 
-        {/* Bottom System Utilities: Admin Auth + PWA + Explicit 3-Mode Display Switcher */}
-        <div className="flex flex-col items-center gap-2 w-full pt-2.5 border-t border-white/10">
-          <button
-            type="button"
-            onClick={() => openAdminModal('auth')}
-            title={
-              isAdminAuthenticated
-                ? '管理员已登录（点击管理口令、引擎或锁定退出后台）'
-                : authStatus.initialized
-                  ? '管理员后台入口（解锁后可查看并修改材质规范与审图规则）'
-                  : '初始化管理员后台密码'
-            }
-            className={`flat-btn w-12 h-11 rounded-[15px] flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
-              isAdminAuthenticated
-                ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/45'
-                : 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
+        <button
+          type="button"
+          onClick={() => openAdminModal('auth')}
+          aria-label={isAdminAuthenticated ? '当前身份：管理员，点击管理口令与退出' : '当前身份：审图员，点击进入管理员后台'}
+          title={
+            isAdminAuthenticated
+              ? '管理员已登录（点击管理口令、引擎或锁定退出后台）'
+              : authStatus.initialized
+                ? '管理员后台入口（解锁后可查看并修改材质规范与审图规则）'
+                : '初始化管理员后台密码'
+          }
+          className="flex flex-col items-center gap-1.5 w-[76px] text-[12px] leading-4 font-semibold text-white cursor-pointer"
+        >
+          <span
+            className={`w-[52px] h-[52px] rounded-[18px] flex items-center justify-center hover:brightness-110 ${
+              isAdminAuthenticated ? 'bg-[#00BFA6] text-[#0B1220]' : 'bg-[#3A4663] text-white'
             }`}
           >
-            <IconAdminShield className="w-5 h-5" unlocked={isAdminAuthenticated} />
-            <span className="text-[10px] leading-none font-medium">
-              {isAdminAuthenticated ? '后台' : '管理'}
-            </span>
-          </button>
-
-          <PWAInstallButton variant="rail" />
-
-          {/* Explicit 3-Mode Theme Switcher (浅色 / 深色 / 跟随系统) */}
-          <div
-            role="group"
-            aria-label="显示模式切换"
-            className="w-12 p-1 rounded-[14px] bg-white/[0.06] border border-white/[0.08] flex flex-col gap-0.5"
-          >
-            {(
-              [
-                { id: 'light', label: '浅色', Icon: Sun },
-                { id: 'dark', label: '深色', Icon: Moon },
-                { id: 'system', label: '跟随', Icon: Monitor },
-              ] as const
-            ).map(({ id, label, Icon }) => {
-              const active = themeMode === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setThemeMode(id)}
-                  aria-pressed={active}
-                  title={`切换到${label}模式`}
-                  className={`flat-btn w-full py-1 rounded-[10px] flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
-                    active
-                      ? 'bg-[#2D5BFF] text-white'
-                      : 'text-slate-400 hover:text-white hover:bg-white/[0.08]'
-                  }`}
-                >
-                  <Icon className="w-3 h-3" />
-                  <span className="text-[9px] leading-none font-medium">{label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+            <MdiIcon name="shieldAccount" size={28} />
+          </span>
+          {isAdminAuthenticated ? '管理员' : '审图员'}
+        </button>
       </nav>
 
       {/* Workspace Body Container */}
@@ -1332,7 +1318,7 @@ export default function App() {
         {activeTab === 'workbench' && (
           <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden">
             {isQueueOpen && (
-              <div className="shrink-0 px-3 pt-3 pb-2 bg-[#E9EDF6] dark:bg-[#0D1017]">
+              <div className="shrink-0 p-3 pb-0">
                 <DrawingQueueTray
                   items={drawings.map((d) => ({
                     id: d.id,
@@ -1375,10 +1361,9 @@ export default function App() {
                 />
               </div>
             )}
-            <div className="flex-1 flex min-h-0 min-w-0 overflow-hidden">
-
-            {/* Center Maximized CAD Viewport / 9-Grid Overview */}
-            <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+            <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden px-3 pt-3 pb-3">
+            {/* V2.0.0 深色图纸舞台 + 底部结论抽屉 */}
+            <main className="flex-1 min-w-0 min-h-[220px] flex flex-col overflow-hidden rounded-[28px]">
               <CadPdfViewer
                 fileName={selectedDrawing?.fileName ?? null}
                 renderedPage={renderedPage}
@@ -1447,8 +1432,52 @@ export default function App() {
           </div>
         )}
 
+        {(activeTab === 'materials' || activeTab === 'extensions') && isAdminAuthenticated && (
+          <div className="shrink-0 px-5 pt-4 pb-1 flex flex-wrap items-center gap-3">
+            <h1 className="text-[18px] leading-6 font-bold">管理后台</h1>
+            <div className="flex flex-wrap gap-1 p-1 rounded-2xl bg-white dark:bg-[#171C28]" role="tablist" aria-label="管理后台分区">
+              {(
+                [
+                  { id: 'materials', label: '材质规范', icon: 'layers' },
+                  { id: 'extensions', label: '审图规则', icon: 'clipList' },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === t.id}
+                  onClick={() => setActiveTab(t.id)}
+                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-[13px] font-semibold cursor-pointer ${
+                    activeTab === t.id ? 'bg-[#0B1220] text-white dark:bg-[#2D5BFF]' : 'text-[#3F4A60] dark:text-slate-300 hover:bg-[#EEF1F8] dark:hover:bg-[#232A3B]'
+                  }`}
+                >
+                  <MdiIcon name={t.icon} size={18} />
+                  {t.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => openAdminModal('engine')}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-[13px] font-semibold text-[#3F4A60] dark:text-slate-300 hover:bg-[#EEF1F8] dark:hover:bg-[#232A3B] cursor-pointer"
+              >
+                <MdiIcon name="autoFix" size={18} />
+                AI 引擎（{activeEngineLabel}）
+              </button>
+              <button
+                type="button"
+                onClick={() => openAdminModal('snapshots')}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-[13px] font-semibold text-[#3F4A60] dark:text-slate-300 hover:bg-[#EEF1F8] dark:hover:bg-[#232A3B] cursor-pointer"
+              >
+                <MdiIcon name="history" size={18} />
+                历史快照
+              </button>
+            </div>
+          </div>
+        )}
+
         {activeTab === 'materials' && isAdminAuthenticated && (
-          <main className="flex-1 overflow-y-auto stage-contrast-bg">
+          <main className="flex-1 overflow-y-auto">
             <MaterialMatrixView
               materialRules={materialRules}
               onChangeMaterialRules={handleMaterialRulesChange}
@@ -1459,7 +1488,7 @@ export default function App() {
         )}
 
         {activeTab === 'extensions' && isAdminAuthenticated && (
-          <main className="flex-1 overflow-y-auto stage-contrast-bg">
+          <main className="flex-1 overflow-y-auto">
             <ExtensionRulesView
               coreModuleConfigs={coreModuleConfigs}
               onChangeCoreModuleConfigs={handleCoreModuleConfigsChange}

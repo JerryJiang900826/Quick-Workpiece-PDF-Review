@@ -1,19 +1,6 @@
 import React from 'react';
-import {
-  AlertTriangle,
-  CheckCircle2,
-  ChevronUp,
-  Clock,
-  LayoutGrid,
-  Loader2,
-  Play,
-  Plus,
-  CheckCheck,
-  Trash2,
-  Upload,
-  X,
-  XCircle,
-} from 'lucide-react';
+import { ChevronUp, Loader2, X } from 'lucide-react';
+import { MdiIcon } from './MdiIcon';
 import { AuditReport, PART_CATEGORY_LABELS, PartCategory } from '../shared/auditTypes';
 
 export const MAX_QUEUE = 9;
@@ -75,14 +62,14 @@ function ToneIcon({ tone }: { tone: Tone }) {
     case 'busy':
       return <Loader2 className={`${cls} animate-spin`} />;
     case 'pass':
-      return <CheckCircle2 className={cls} />;
+      return <MdiIcon name="checkCircle" size={16} />;
     case 'warn':
-      return <AlertTriangle className={cls} />;
+      return <MdiIcon name="alert" size={16} />;
     case 'fail':
     case 'error':
-      return <XCircle className={cls} />;
+      return <MdiIcon name="alertCircle" size={16} />;
     default:
-      return <Clock className={cls} />;
+      return <MdiIcon name="history" size={16} />;
   }
 }
 
@@ -133,7 +120,7 @@ export const DrawingQueueTray: React.FC<DrawingQueueTrayProps> = ({
       <div className="basis-[300px] shrink-0 flex flex-col gap-2.5">
         <div className="flex items-center gap-2">
           <span className="w-9 h-9 rounded-xl bg-[#E4EAFF] dark:bg-[#1B2A5C] text-[#2D5BFF] dark:text-[#A8C0FF] flex items-center justify-center shrink-0">
-            <LayoutGrid className="w-5 h-5" />
+            <MdiIcon name="viewGrid" size={22} />
           </span>
           <h2 className="flex-1 min-w-0 text-lg leading-6 font-bold whitespace-nowrap">审图队列</h2>
           <span className="rounded-full bg-[#0B1220] dark:bg-[#FFD21F] text-white dark:text-[#0B1220] px-2.5 text-sm leading-[22px] font-bold tabular-nums">
@@ -158,7 +145,7 @@ export const DrawingQueueTray: React.FC<DrawingQueueTrayProps> = ({
             title={allChecked ? '取消全选' : '全选'}
             className="w-[38px] h-[38px] rounded-xl bg-[#EEF1F8] dark:bg-[#232A3B] text-[#0B1220] dark:text-slate-100 flex items-center justify-center disabled:opacity-40 cursor-pointer"
           >
-            <CheckCheck className="w-5 h-5" />
+            <MdiIcon name="selectAll" size={22} />
           </button>
           <button
             type="button"
@@ -168,7 +155,7 @@ export const DrawingQueueTray: React.FC<DrawingQueueTrayProps> = ({
             title="清空队列"
             className="w-[38px] h-[38px] rounded-xl bg-[#EEF1F8] dark:bg-[#232A3B] text-[#0B1220] dark:text-slate-100 hover:text-[#D92D36] flex items-center justify-center disabled:opacity-40 cursor-pointer"
           >
-            <Trash2 className="w-5 h-5" />
+            <MdiIcon name="trash" size={22} />
           </button>
         </div>
         <div className="flex flex-col gap-1.5">
@@ -192,7 +179,7 @@ export const DrawingQueueTray: React.FC<DrawingQueueTrayProps> = ({
       <div
         role="group"
         aria-label={`审图队列图纸，最多 ${MAX_QUEUE} 张`}
-        className="flex-1 basis-[640px] min-w-0 grid grid-flow-col auto-cols-[minmax(76px,1fr)] gap-2 overflow-x-auto px-1 pt-1 pb-1.5"
+        className="flex-1 basis-[640px] min-w-0 grid grid-flow-col auto-cols-[minmax(76px,98px)] gap-2 overflow-x-auto px-1 pt-1 pb-1.5"
       >
         {items.map((item, i) => {
           const tone = tones[i];
@@ -242,7 +229,7 @@ export const DrawingQueueTray: React.FC<DrawingQueueTrayProps> = ({
                 className="absolute top-0.5 left-0.5 w-[34px] h-[34px] flex items-center justify-center cursor-pointer"
               >
                 {checked ? (
-                  <CheckCircle2 className="w-[26px] h-[26px] text-white fill-[#2D5BFF]" />
+                  <span className="text-[#2D5BFF]"><MdiIcon name="checkCircle" size={26} /></span>
                 ) : (
                   <span className="w-[22px] h-[22px] rounded-full border-2 border-[#7F8CA8] bg-white" />
                 )}
@@ -277,7 +264,7 @@ export const DrawingQueueTray: React.FC<DrawingQueueTrayProps> = ({
             aria-label="上传 PDF 图纸"
             className="aspect-[3/4] rounded-[18px] border-2 border-dashed border-[#2D5BFF] bg-[#EEF2FF] dark:bg-[#1B2A5C]/50 text-[#1F46D6] dark:text-[#A8C0FF] hover:bg-[#DFE6FF] dark:hover:bg-[#1B2A5C] flex flex-col items-center justify-center gap-1 cursor-pointer"
           >
-            <Upload className="w-9 h-9" />
+            <MdiIcon name="cloudUpload" size={36} />
             <span className="text-[13px] leading-[18px] font-bold">上传 PDF</span>
           </button>
         )}
@@ -288,7 +275,7 @@ export const DrawingQueueTray: React.FC<DrawingQueueTrayProps> = ({
             aria-hidden="true"
             className="aspect-[3/4] rounded-[18px] border-2 border-dashed border-[#D8DEEB] dark:border-[#394156] text-[#C3CBDC] dark:text-[#4A5570] flex items-center justify-center"
           >
-            <Plus className="w-6 h-6" />
+            <MdiIcon name="plus" size={26} />
           </div>
         ))}
       </div>
@@ -302,7 +289,7 @@ export const DrawingQueueTray: React.FC<DrawingQueueTrayProps> = ({
         className="basis-[224px] shrink-0 flex items-center gap-3 rounded-[22px] bg-[#FFD21F] hover:bg-[#F5C400] disabled:bg-[#E9E3C7] dark:disabled:bg-[#3A3A2A] text-[#0B1220] disabled:text-[#0B1220]/55 py-2.5 pl-2.5 pr-4 text-left cursor-pointer disabled:cursor-not-allowed transition-colors"
       >
         <span className="w-14 h-14 rounded-[18px] bg-[#0B1220] text-[#FFD21F] flex items-center justify-center shrink-0">
-          {isRunning ? <Loader2 className="w-8 h-8 animate-spin" /> : <Play className="w-8 h-8 fill-current" />}
+          {isRunning ? <Loader2 className="w-8 h-8 animate-spin" /> : <MdiIcon name="play" size={34} />}
         </span>
         <span className="flex-1 min-w-0 flex flex-col">
           <span className="text-xl leading-[26px] font-bold whitespace-nowrap">

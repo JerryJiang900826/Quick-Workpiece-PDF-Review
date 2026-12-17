@@ -1,18 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AlertTriangle,
-  Ban,
-  Check,
-  CheckCheck,
-  CheckCircle2,
-  Loader2,
-  MinusCircle,
-  Pencil,
-  ShieldCheck,
-  Trash2,
-  X,
-  XCircle,
-} from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Ban, Check, Loader2, X } from 'lucide-react';
 import {
   AuditCheckItem,
   AuditReport,
@@ -31,11 +18,8 @@ import {
   downloadAuditReportJson,
   SIGN_OFF_LABELS,
 } from '../utils/pdfUtils';
-import {
-  IconCsvSheet,
-  IconJsonFile,
-  IconSignOffStamp,
-} from './EngineeringIcons';
+import { MdiIcon } from './MdiIcon';
+import { numberChecks, sortChecksByStatus } from '../utils/checkNumbering';
 
 export interface CheckEditPatch {
   status: AuditStatus;
@@ -63,38 +47,6 @@ interface AuditReportPanelProps {
 type StatusFilter = 'all' | 'fail' | 'warning' | 'pass';
 type InspectorTab = 'conclusions' | 'title_block' | 'sign_off';
 
-const STATUS_SORT_ORDER: Record<AuditStatus, number> = {
-  fail: 0,
-  warning: 1,
-  pass: 2,
-  na: 3,
-};
-
-function StatusIcon({ status, className = 'w-4 h-4' }: { status: AuditStatus; className?: string }) {
-  switch (status) {
-    case 'pass':
-      return <CheckCircle2 className={`${className} text-emerald-600 dark:text-emerald-400 shrink-0`} />;
-    case 'fail':
-      return <XCircle className={`${className} text-red-600 dark:text-red-400 shrink-0`} />;
-    case 'warning':
-      return <AlertTriangle className={`${className} text-amber-500 dark:text-amber-400 shrink-0`} />;
-    case 'na':
-      return <MinusCircle className={`${className} text-slate-400 dark:text-slate-500 shrink-0`} />;
-  }
-}
-
-function statusTextColor(status: AuditStatus): string {
-  switch (status) {
-    case 'pass':
-      return 'text-emerald-700 dark:text-emerald-400';
-    case 'fail':
-      return 'text-red-600 dark:text-red-400';
-    case 'warning':
-      return 'text-amber-600 dark:text-amber-400';
-    case 'na':
-      return 'text-slate-500 dark:text-slate-400';
-  }
-}
 
 export const AuditReportPanel: React.FC<AuditReportPanelProps> = ({
   report,
@@ -113,8 +65,7 @@ export const AuditReportPanel: React.FC<AuditReportPanelProps> = ({
 }) => {
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('conclusions');
   const [filter, setFilter] = useState<StatusFilter>('all');
-  // Compact default width (296px) to maximize drawing canvas real estate
-  const [panelWidth, setPanelWidth] = useState<number>(296);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editStatus, setEditStatus] = useState<AuditStatus>('pass');
@@ -133,8 +84,6 @@ export const AuditReportPanel: React.FC<AuditReportPanelProps> = ({
   const [signNote, setSignNote] = useState('');
   const [signSavedHint, setSignSavedHint] = useState(false);
 
-  const resizingRef = useRef<{ startX: number; startWidth: number } | null>(null);
-
   useEffect(() => {
     if (report?.manualSignOff) {
       setSignDecision(report.manualSignOff.decision);
@@ -148,51 +97,12 @@ export const AuditReportPanel: React.FC<AuditReportPanelProps> = ({
     setEditingId(null);
   }, [report?.id]);
 
-  useEffect(() => {
-    const handleMove = (e: MouseEvent) => {
-      if (!resizingRef.current) return;
-      const delta = resizingRef.current.startX - e.clientX;
-      const next = Math.max(256, Math.min(460, resizingRef.current.startWidth + delta));
-      setPanelWidth(next);
-    };
-    const handleUp = () => {
-      resizingRef.current = null;
-    };
-    window.addEventListener('mousemove', handleMove);
-    window.addEventListener('mouseup', handleUp);
-    return () => {
-      window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('mouseup', handleUp);
-    };
-  }, []);
-
   const sortedChecks = useMemo<AuditCheckItem[]>(() => {
     if (!report) return [];
     const list =
       filter === 'all' ? [...report.checks] : report.checks.filter((c) => c.status === filter);
-    return list.sort((a, b) => STATUS_SORT_ORDER[a.status] - STATUS_SORT_ORDER[b.status]);
+    return sortChecksByStatus(list);
   }, [report, filter]);
-
-  const defectChecks = useMemo(
-    () =>
-      report
-        ? report.checks.filter(
-            (c) =>
-              c.reviewDisposition !== 'false_positive' &&
-              (c.status === 'fail' || c.status === 'warning'),
-          )
-        : [],
-    [report],
-  );
-
-  const defectCategorySummary = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const c of defectChecks) {
-      const cat = c.defectCategory || (c.status === 'fail' ? '漏标' : '需复核');
-      counts.set(cat, (counts.get(cat) || 0) + 1);
-    }
-    return Array.from(counts.entries());
-  }, [defectChecks]);
 
   const beginEdit = (item: AuditCheckItem, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -222,50 +132,76 @@ export const AuditReportPanel: React.FC<AuditReportPanelProps> = ({
     setEditingId(null);
   };
 
-  const renderPanelShell = (body: React.ReactNode, headerExtra?: React.ReactNode) => (
-    <aside
-      style={{ width: `${panelWidth}px` }}
-      className="relative shrink-0 h-full bg-white dark:bg-[#141822] border-l border-[#E5E8F0] dark:border-[#252E42] flex flex-col min-h-0 overflow-hidden"
+
+  const TONE_NUM: Record<AuditStatus, string> = {
+    fail: 'bg-[#D92D36] text-white',
+    warning: 'bg-[#FF8A00] text-[#0B1220]',
+    pass: 'bg-[#12B76A] text-[#0B1220]',
+    na: 'bg-[#DCE2F0] text-[#0B1220]',
+  };
+  const TONE_CHIP: Record<AuditStatus, string> = {
+    fail: 'bg-[#FFE1E3] text-[#A8111B]',
+    warning: 'bg-[#FFE8CC] text-[#8A4300]',
+    pass: 'bg-[#D6F5E5] text-[#09643A]',
+    na: 'bg-[#E8ECF5] text-[#3F4A60]',
+  };
+  const CHIP = 'inline-block px-[9px] rounded-full text-[12px] leading-5 font-bold whitespace-nowrap';
+  const ICON_BTN =
+    'w-11 h-11 rounded-[14px] flex items-center justify-center cursor-pointer disabled:opacity-40';
+  const SEG_TAB =
+    'flex items-center gap-1.5 px-3 py-[7px] rounded-xl text-[13px] leading-5 font-semibold whitespace-nowrap cursor-pointer transition-colors';
+
+  /** 底部结论抽屉外壳：压在图纸舞台下沿，顶部有拖动条样式的把手 */
+  const renderPanelShell = (body: React.ReactNode, header?: React.ReactNode) => (
+    <section
+      aria-label="审图结论"
+      className="relative z-10 -mt-[30px] shrink-0 flex flex-col min-h-0 h-[clamp(240px,34vh,340px)] rounded-[30px] bg-white dark:bg-[#171C28] shadow-[0_-12px_32px_rgba(11,18,32,0.22)] px-[18px] pt-2.5 pb-4"
     >
-      {/* Left Resize Edge */}
-      <div
-        onMouseDown={(e) => {
-          e.preventDefault();
-          resizingRef.current = { startX: e.clientX, startWidth: panelWidth };
-        }}
-        className="absolute left-0 top-0 bottom-0 w-1 cursor-ew-resize hover:bg-[#2D5BFF]/40 transition-colors z-20"
-        title="左右拖拽调整检视器宽度"
-      />
-
-      {/* Compact 48px Header */}
-      <div className="h-[48px] px-3 border-b border-[#E5E8F0] dark:border-[#252E42] flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <h3 className="typo-h3 text-slate-900 dark:text-slate-100 whitespace-nowrap">审图结果</h3>
-          {report?.durationMs && (
-            <span className="px-1.5 py-0.5 rounded-md bg-[#F3F4F8] dark:bg-[#1B2130] text-[10px] font-mono text-slate-500 dark:text-slate-400">
-              {report.cached ? '缓存' : `${(report.durationMs / 1000).toFixed(1)}s`}
-            </span>
-          )}
+      <div aria-hidden="true" className="w-11 h-[5px] rounded-full bg-[#C5CDDF] dark:bg-[#394156] mx-auto mb-3 shrink-0" />
+      {header ?? (
+        <div className="flex items-center gap-2.5 shrink-0">
+          <span className="shrink-0 w-11 h-11 rounded-[15px] bg-[#E4EAFF] text-[#2D5BFF] flex items-center justify-center">
+            <MdiIcon name="clipList" size={26} />
+          </span>
+          <h2 className="m-0 text-[18px] leading-6 font-bold text-[#0B1220] dark:text-slate-100">审图结论</h2>
         </div>
-        {headerExtra}
-      </div>
+      )}
+      <div className="flex-1 min-h-0 overflow-auto mt-3 flex flex-col gap-1">{body}</div>
+    </section>
+  );
 
-      {body}
-    </aside>
+  const bigMessage = (
+    icon: 'play' | 'history' | 'alertCircle',
+    iconCls: string,
+    bg: string,
+    title: string,
+    text: React.ReactNode,
+    extra?: React.ReactNode,
+  ) => (
+    <div className={`flex-1 flex items-center justify-center gap-3.5 rounded-[20px] p-4 ${bg}`}>
+      <span className={`w-14 h-14 rounded-[19px] flex items-center justify-center shrink-0 ${iconCls}`}>
+        <MdiIcon name={icon} size={34} />
+      </span>
+      <div className="min-w-0">
+        <div className="text-[16px] leading-6 font-bold text-[#0B1220] dark:text-slate-100">{title}</div>
+        <div className="text-[13px] leading-5 text-[#3F4A60] dark:text-slate-300 break-words">{text}</div>
+        {extra}
+      </div>
+    </div>
   );
 
   // State 1: Auditing
   if (isAuditing) {
     return renderPanelShell(
-      <div className="flex-1 p-3.5 flex flex-col justify-center">
-        <div className="rounded-2xl border border-[#2D5BFF]/30 bg-[#E4EAFF]/60 dark:bg-[#2E1D12]/50 p-4 space-y-2.5">
-          <div className="flex items-center gap-2">
-            <Loader2 className="w-4 h-4 animate-spin text-[#2D5BFF] shrink-0" />
-            <span className="typo-h3 text-slate-900 dark:text-slate-100">AI 审图进行中</span>
-          </div>
-          <p className="typo-caption text-slate-600 dark:text-slate-300 leading-relaxed">
+      <div className="flex-1 flex items-center justify-center gap-3.5 rounded-[20px] bg-[#EEF2FF] dark:bg-[#1B2A5C]/50 p-4">
+        <span className="w-14 h-14 rounded-[19px] bg-[#2D5BFF] text-white flex items-center justify-center shrink-0">
+          <Loader2 className="w-8 h-8 animate-spin" />
+        </span>
+        <div>
+          <div className="text-[16px] leading-6 font-bold text-[#0B1220] dark:text-slate-100">AI 审图进行中</div>
+          <div className="text-[13px] leading-5 text-[#3F4A60] dark:text-slate-300">
             {progressMessage || '正在解析矢量文字、孔中心线与标题栏规范...'}
-          </p>
+          </div>
         </div>
       </div>,
     );
@@ -274,51 +210,50 @@ export const AuditReportPanel: React.FC<AuditReportPanelProps> = ({
   // State 2: Error
   if (auditError) {
     return renderPanelShell(
-      <div className="flex-1 p-3.5 flex flex-col justify-center">
-        <div className="rounded-2xl border border-red-200 dark:border-red-900 bg-red-50/75 dark:bg-red-950/35 p-4 space-y-3">
-          <div className="flex items-center gap-2 text-red-700 dark:text-red-400">
-            <XCircle className="w-4 h-4 shrink-0" />
-            <span className="typo-h3">自动审图异常</span>
-          </div>
-          <p className="typo-caption text-red-800 dark:text-red-300 leading-relaxed break-words">
-            {auditError}
-          </p>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onRunAudit}
-              className="flat-btn flex-1 py-1.5 px-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-[12px] font-semibold cursor-pointer"
-            >
-              重试审核
-            </button>
-            <button
-              type="button"
-              onClick={onStartManualReview}
-              className="flat-btn flex-1 py-1.5 px-2.5 rounded-xl border border-[#D1D7E4] dark:border-[#34415C] bg-white dark:bg-[#141822] text-slate-700 dark:text-slate-200 text-[12px] font-semibold cursor-pointer"
-            >
-              转手审
-            </button>
-          </div>
-        </div>
-      </div>,
+      bigMessage(
+        'alertCircle',
+        'bg-[#D92D36] text-white',
+        'bg-[#FFE9EA] dark:bg-[#3A1A1D]',
+        '自动审图异常',
+        auditError,
+        <div className="mt-2 flex gap-2">
+          <button
+            type="button"
+            onClick={onRunAudit}
+            className="h-10 px-4 rounded-[14px] bg-[#0B1220] text-white text-[14px] font-bold cursor-pointer"
+          >
+            重试审核
+          </button>
+          <button
+            type="button"
+            onClick={onStartManualReview}
+            className="h-10 px-4 rounded-[14px] border-[1.5px] border-[#C5CDDF] bg-white text-[#0B1220] text-[14px] font-bold cursor-pointer"
+          >
+            转手审
+          </button>
+        </div>,
+      ),
     );
   }
 
-  // State 3: Standby (Clean, minimal, ZERO duplicate audit/rule buttons)
+  // State 3: Standby
   if (!report) {
     return renderPanelShell(
-      <div className="flex-1 p-4 flex flex-col justify-center">
-        <div className="ios-card bg-[#F7F8FA] dark:bg-[#1C2230]/70 p-4 text-center space-y-2">
-          <h4 className="typo-h3 text-slate-900 dark:text-slate-100">
-            {hasActiveDrawing ? '等待开始审核' : '尚未加载图纸'}
-          </h4>
-          <p className="text-[12px] text-slate-500 dark:text-slate-400 leading-relaxed">
-            {hasActiveDrawing
-              ? '请点击顶部「审当前图」「手审」或「批审」启动审图，结论与人工签核将在此实时呈现。'
-              : '请从左侧队列导入工程图 PDF 或直接拖入画布，审图完成后结论将自动展开。'}
-          </p>
-        </div>
-      </div>,
+      hasActiveDrawing
+        ? bigMessage(
+            'play',
+            'bg-[#FFD21F] text-[#0B1220]',
+            'bg-[#F0F3FA] dark:bg-[#232A3B]',
+            '尚未审核',
+            '勾选图纸后点上方黄色「开始审核」；也可在图纸顶栏点「手审」。',
+          )
+        : bigMessage(
+            'history',
+            'bg-[#DCE2F0] text-[#0B1220]',
+            'bg-[#F0F3FA] dark:bg-[#232A3B]',
+            '尚未加载图纸',
+            '请从上方队列上传工程图 PDF，审图完成后结论会显示在这里。',
+          ),
     );
   }
 
@@ -326,6 +261,7 @@ export const AuditReportPanel: React.FC<AuditReportPanelProps> = ({
   const tb = report.extraction.titleBlock;
   const env = report.extraction.envelopeDimensions;
   const va = report.extraction.viewsAnalysis;
+  const checkNumbers = numberChecks(report.checks);
 
   const fieldIssueMap = new Map<string, TitleBlockFieldIssue>();
   let titleBlockErrorCount = 0;
@@ -358,549 +294,414 @@ export const AuditReportPanel: React.FC<AuditReportPanelProps> = ({
     },
   ];
 
-  const exportButtons = (
-    <div className="flex items-center gap-1 shrink-0">
+  const signed = report.manualSignOff && report.manualSignOff.decision !== 'pending' ? report.manualSignOff : null;
+
+  const header = (
+    <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2.5 shrink-0">
+      <div className="flex items-center gap-2.5">
+        <span className="shrink-0 w-11 h-11 rounded-[15px] bg-[#E4EAFF] text-[#2D5BFF] flex items-center justify-center">
+          <MdiIcon name="clipList" size={26} />
+        </span>
+        <h2 className="m-0 text-[18px] leading-6 font-bold text-[#0B1220] dark:text-slate-100">审图结论</h2>
+        {report.durationMs ? (
+          <span className="px-2 rounded-full bg-[#EEF1F8] dark:bg-[#232A3B] text-[12px] leading-5 font-bold text-[#566074] dark:text-slate-400">
+            {report.cached ? '缓存' : `${(report.durationMs / 1000).toFixed(1)}s`}
+          </span>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="按结果筛选">
+        {(
+          [
+            { id: 'fail' as const, label: '红', count: report.failCount, icon: 'alertCircle' as const, cls: 'bg-[#D92D36] text-white' },
+            { id: 'warning' as const, label: '黄', count: report.warningCount, icon: 'alert' as const, cls: 'bg-[#FF8A00] text-[#0B1220]' },
+            { id: 'pass' as const, label: '绿', count: report.passCount, icon: 'checkCircle' as const, cls: 'bg-[#12B76A] text-[#0B1220]' },
+          ]
+        ).map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            aria-pressed={inspectorTab === 'conclusions' && filter === m.id}
+            title={`只看${m.label}区（再点一次取消）`}
+            onClick={() => {
+              setInspectorTab('conclusions');
+              setFilter((prev) => (prev === m.id ? 'all' : m.id));
+            }}
+            className={`inline-flex items-center gap-[5px] pl-2 pr-3 py-1 rounded-full text-[13px] leading-5 font-bold cursor-pointer ${m.cls} ${
+              inspectorTab === 'conclusions' && filter === m.id
+                ? 'ring-2 ring-offset-2 ring-[#0B1220] dark:ring-white dark:ring-offset-[#171C28]'
+                : ''
+            }`}
+          >
+            <MdiIcon name={m.icon} size={18} />
+            {m.label} {m.count}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex gap-1 p-1 rounded-2xl bg-[#EEF1F8] dark:bg-[#232A3B]" role="tablist" aria-label="面板内容">
+        {(
+          [
+            { id: 'conclusions', label: `结论 ${report.checks.length}`, icon: 'clipList', alert: false },
+            {
+              id: 'title_block',
+              label: titleBlockErrorCount > 0 ? `标题栏 ${titleBlockErrorCount}` : '标题栏',
+              icon: 'textBox',
+              alert: titleBlockErrorCount > 0,
+            },
+            { id: 'sign_off', label: '人工签核', icon: 'decagram', alert: false },
+          ] as Array<{ id: InspectorTab; label: string; icon: 'clipList' | 'textBox' | 'decagram'; alert: boolean }>
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={inspectorTab === tab.id}
+            onClick={() => setInspectorTab(tab.id)}
+            className={`${SEG_TAB} ${
+              inspectorTab === tab.id
+                ? 'bg-[#0B1220] text-white dark:bg-[#2D5BFF]'
+                : tab.alert
+                  ? 'text-[#A8111B] hover:bg-[#E1E6F2] dark:hover:bg-[#2E3650]'
+                  : 'text-[#3F4A60] dark:text-slate-300 hover:bg-[#E1E6F2] dark:hover:bg-[#2E3650]'
+            }`}
+          >
+            <MdiIcon name={tab.icon} size={20} />
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex-1" />
+
+      {activeCheckId && (
+        <button
+          type="button"
+          onClick={() => onSelectCheckId(null)}
+          className="text-[13px] font-bold text-[#1F46D6] hover:underline cursor-pointer"
+        >
+          取消聚焦
+        </button>
+      )}
+
       <button
         type="button"
-        onClick={() => downloadAuditReportCsv(report)}
-        className="flat-btn inline-flex items-center gap-1 px-1.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 bg-[#F5F6FA] dark:bg-[#1B2130] border border-[#E5E8F0] dark:border-[#252E42] hover:bg-[#EBEDF3] rounded-lg cursor-pointer"
-        title="导出 CSV 审图报告"
+        onClick={() => setInspectorTab('sign_off')}
+        title={signed ? `${SIGN_OFF_LABELS[signed.decision]}${signed.reviewer ? ' · ' + signed.reviewer : ''}（点击修改）` : '填写人工复核结论'}
+        className="flex items-center gap-2 h-11 pl-3.5 pr-[18px] rounded-[14px] bg-[#0B1220] hover:bg-[#1E2B47] text-white text-[14px] leading-5 font-bold whitespace-nowrap cursor-pointer"
       >
-        <IconCsvSheet className="w-3.5 h-3.5" />
-        <span>CSV</span>
+        <span className="text-[#FFD21F]">
+          <MdiIcon name="decagram" size={24} />
+        </span>
+        {signed ? SIGN_OFF_LABELS[signed.decision] : '复核确认'}
       </button>
-      <button
-        type="button"
-        onClick={() => downloadAuditReportJson(report)}
-        className="flat-btn inline-flex items-center gap-1 px-1.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 bg-[#F5F6FA] dark:bg-[#1B2130] border border-[#E5E8F0] dark:border-[#252E42] hover:bg-[#EBEDF3] rounded-lg cursor-pointer"
-        title="导出 JSON 数据"
-      >
-        <IconJsonFile className="w-3.5 h-3.5" />
-        <span>JSON</span>
-      </button>
+
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => setExportOpen((v) => !v)}
+          aria-expanded={exportOpen}
+          className="flex items-center gap-2 h-11 pl-3 pr-4 rounded-[14px] border-[1.5px] border-[#C5CDDF] dark:border-[#394156] bg-white dark:bg-transparent hover:bg-[#F0F3FA] dark:hover:bg-[#232A3B] text-[#0B1220] dark:text-slate-100 text-[14px] leading-5 font-bold whitespace-nowrap cursor-pointer"
+        >
+          <MdiIcon name="export" size={24} />
+          导出
+        </button>
+        {exportOpen && (
+          <div className="absolute right-0 bottom-[calc(100%+6px)] z-20 w-40 rounded-2xl bg-white dark:bg-[#232A3B] shadow-[0_8px_24px_rgba(11,18,32,0.22)] border border-[#E1E6F2] dark:border-[#394156] p-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                downloadAuditReportCsv(report);
+                setExportOpen(false);
+              }}
+              className="w-full text-left px-3 py-2 rounded-xl text-[14px] font-semibold hover:bg-[#F0F3FA] dark:hover:bg-[#2E3650] cursor-pointer"
+            >
+              导出 CSV 报告
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                downloadAuditReportJson(report);
+                setExportOpen(false);
+              }}
+              className="w-full text-left px-3 py-2 rounded-xl text-[14px] font-semibold hover:bg-[#F0F3FA] dark:hover:bg-[#2E3650] cursor-pointer"
+            >
+              导出 JSON 数据
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 
+  const INPUT =
+    'w-full px-3.5 py-2 text-[14px] rounded-[14px] border-[1.5px] border-[#C5CDDF] dark:border-[#394156] bg-white dark:bg-[#0F1420] text-[#0B1220] dark:text-slate-100 focus:outline-none focus:border-[#2D5BFF]';
+
   return renderPanelShell(
     <>
-      {/* Compact Xiaomi-style KPI Counter Strip */}
-      <div className="p-2.5 border-b border-[#E5E8F0] dark:border-[#252E42] space-y-2 shrink-0">
-        <div className="grid grid-cols-3 gap-1.5">
-          {(
-            [
-              {
-                id: 'fail' as const,
-                label: '红区',
-                count: report.failCount,
-                activeCls: 'border-red-500 bg-red-50 dark:bg-red-950/45',
-                numCls: 'text-red-600 dark:text-red-400',
-              },
-              {
-                id: 'warning' as const,
-                label: '复核',
-                count: report.warningCount,
-                activeCls: 'border-amber-500 bg-amber-50 dark:bg-amber-950/45',
-                numCls: 'text-amber-600 dark:text-amber-400',
-              },
-              {
-                id: 'pass' as const,
-                label: '绿区',
-                count: report.passCount,
-                activeCls: 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/45',
-                numCls: 'text-emerald-600 dark:text-emerald-400',
-              },
-            ]
-          ).map((m) => {
-            const isSelectedFilter = inspectorTab === 'conclusions' && filter === m.id;
+      {inspectorTab === 'conclusions' &&
+        (sortedChecks.length === 0 ? (
+          <div className="flex-1 flex items-center justify-center rounded-[20px] bg-[#F0F3FA] dark:bg-[#232A3B] text-[14px] text-[#566074] dark:text-slate-400">
+            当前筛选无记录
+          </div>
+        ) : (
+          <ol className="m-0 p-0 list-none flex flex-col gap-1">
+            {sortedChecks.map((item) => {
+              const num = checkNumbers.get(item.id) ?? 0;
+              const isSelected = activeCheckId === item.id;
+              const isEditing = editingId === item.id;
+              const isFalsePositive = item.reviewDisposition === 'false_positive';
+              const isVerified = item.reviewDisposition === 'verified';
+              const tone: AuditStatus = isFalsePositive ? 'na' : item.status;
+              const catText =
+                item.defectCategory && item.status !== 'pass' ? item.defectCategory : STATUS_LABELS[item.status];
+
+              return (
+                <li
+                  key={item.id}
+                  onClick={() => !isEditing && onSelectCheckId(isSelected ? null : item.id)}
+                  className={`shrink-0 rounded-[18px] p-2.5 ${isFalsePositive ? 'opacity-60' : ''} ${
+                    isSelected || isEditing
+                      ? 'bg-[#EEF2FF] dark:bg-[#1B2A5C]/60 shadow-[inset_0_0_0_2px_#2D5BFF]'
+                      : 'hover:bg-[#F5F7FC] dark:hover:bg-[#232A3B]'
+                  } ${isEditing ? '' : 'cursor-pointer'}`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex-1 min-w-0 flex items-start gap-3">
+                      <span
+                        className={`shrink-0 w-[34px] h-[34px] rounded-full flex items-center justify-center text-[16px] leading-5 font-bold tabular-nums ${TONE_NUM[tone]}`}
+                      >
+                        {num}
+                      </span>
+                      <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <span className={`${CHIP} ${TONE_CHIP[tone]}`}>{catText}</span>
+                          <span className={`${CHIP} ${item.isManual ? 'bg-[#E4EAFF] text-[#1F46D6]' : 'bg-[#E8ECF5] text-[#3F4A60]'}`}>
+                            {item.isManual ? '手动' : '自动'}
+                          </span>
+                          <span className="font-mono text-[12px] leading-5 font-bold text-[#566074] dark:text-slate-400">
+                            {item.ruleCode}
+                          </span>
+                          {isVerified && <span className={`${CHIP} bg-[#D6F5E5] text-[#09643A]`}>已核实</span>}
+                          {isFalsePositive && <span className={`${CHIP} bg-[#E8ECF5] text-[#3F4A60]`}>已标误报</span>}
+                        </span>
+                        {!isEditing && (
+                          <span
+                            className={`text-[14px] leading-[22px] break-words ${
+                              isFalsePositive ? 'line-through text-[#566074]' : 'text-[#0B1220] dark:text-slate-100'
+                            }`}
+                          >
+                            <b className="font-bold">{item.title}</b>
+                            {item.summary ? `：${item.summary}` : ''}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+
+                    {isSelected && !isEditing && (
+                      <div className="shrink-0 flex gap-2" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() => onSetDisposition(item.id, isVerified ? 'pending' : 'verified')}
+                          aria-label="人工核实确认"
+                          title={isVerified ? '取消核实' : '人工核实确认'}
+                          className={`${ICON_BTN} ${isVerified ? 'bg-[#D6F5E5] text-[#09643A]' : 'bg-[#EEF1F8] dark:bg-[#232A3B] text-[#3F4A60] dark:text-slate-300'}`}
+                        >
+                          <MdiIcon name="checkCircle" size={24} />
+                        </button>
+                        {(item.status === 'fail' || item.status === 'warning' || isFalsePositive) && (
+                          <button
+                            type="button"
+                            onClick={() => onSetDisposition(item.id, isFalsePositive ? 'pending' : 'false_positive')}
+                            aria-label={isFalsePositive ? '恢复计入统计' : '标为误报'}
+                            title={isFalsePositive ? '恢复计入统计' : '标为误报'}
+                            className={`${ICON_BTN} ${isFalsePositive ? 'bg-[#FFE8CC] text-[#8A4300]' : 'bg-[#EEF1F8] dark:bg-[#232A3B] text-[#3F4A60] dark:text-slate-300'}`}
+                          >
+                            <Ban className="w-6 h-6" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => beginEdit(item, e)}
+                          aria-label={`编辑第 ${num} 条`}
+                          title="编辑"
+                          className={`${ICON_BTN} bg-[#E4EAFF] text-[#1F46D6]`}
+                        >
+                          <MdiIcon name="pencil" size={24} />
+                        </button>
+                        {item.isManual && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (editingId === item.id) setEditingId(null);
+                              onDeleteCheck(item.id);
+                            }}
+                            aria-label={`删除第 ${num} 条`}
+                            title="删除"
+                            className={`${ICON_BTN} bg-[#FFE1E3] text-[#A8111B]`}
+                          >
+                            <MdiIcon name="trash" size={24} />
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {isEditing && (
+                    <div className="mt-2.5 ml-[46px] space-y-2" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex flex-wrap gap-2">
+                        <select
+                          value={editStatus}
+                          onChange={(e) => setEditStatus(e.target.value as AuditStatus)}
+                          className={`${INPUT} !w-auto`}
+                        >
+                          <option value="fail">红区·异常</option>
+                          <option value="warning">需复核</option>
+                          <option value="pass">绿区·通过</option>
+                          <option value="na">不适用</option>
+                        </select>
+                        {editStatus !== 'pass' && editStatus !== 'na' && (
+                          <select
+                            value={editCategory}
+                            onChange={(e) => setEditCategory(e.target.value as DefectCategory)}
+                            className={`${INPUT} !w-auto`}
+                          >
+                            {DEFECT_CATEGORY_OPTIONS.map((cat) => (
+                              <option key={cat} value={cat}>
+                                {cat}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={editSummary}
+                        onChange={(e) => setEditSummary(e.target.value)}
+                        placeholder="审图结论..."
+                        className={INPUT}
+                      />
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingId(null);
+                          }}
+                          className="h-10 px-4 rounded-[14px] border-[1.5px] border-[#C5CDDF] dark:border-[#394156] text-[14px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                          取消
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => saveEdit(item.id, e)}
+                          className="h-10 px-4 rounded-[14px] bg-[#0B1220] text-white text-[14px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Check className="w-4 h-4" />
+                          保存
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        ))}
+
+      {inspectorTab === 'title_block' && (
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-2 content-start">
+          {[
+            { label: '零件类别', value: PART_CATEGORY_LABELS[report.resolvedCategory] },
+            { label: '视图数', value: va.viewCount > 0 ? `${va.viewCount} 视图` : '手动模式' },
+            { label: '包络尺寸', value: envelopeSummary },
+          ].map((f) => (
+            <div key={f.label} className="rounded-2xl bg-[#F0F3FA] dark:bg-[#232A3B] px-3.5 py-2.5">
+              <div className="text-[12px] leading-[18px] font-semibold text-[#566074] dark:text-slate-400">{f.label}</div>
+              <div className="text-[15px] leading-[22px] font-bold text-[#0B1220] dark:text-slate-100">{f.value}</div>
+            </div>
+          ))}
+          {titleFields.map((field) => {
+            const isBlank = !field.value || /^[-—–\s]+$/.test(field.value);
+            const issue = fieldIssueMap.get(field.key);
+            const isError = issue?.status === 'error' || issue?.status === 'missing';
+            const isWarn = issue?.status === 'warning';
             return (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => {
-                  setInspectorTab('conclusions');
-                  setFilter((prev) => (prev === m.id ? 'all' : m.id));
-                }}
-                className={`flat-btn px-2 py-1.5 rounded-xl border text-center cursor-pointer ${
-                  isSelectedFilter
-                    ? m.activeCls
-                    : 'border-[#E5E8F0] dark:border-[#252E42] bg-[#F5F6FA] dark:bg-[#1B2130]/75 hover:bg-[#EBEDF3]'
+              <div
+                key={field.key}
+                className={`rounded-2xl px-3.5 py-2.5 ${
+                  isError ? 'bg-[#FFE9EA] dark:bg-[#3A1A1D]' : 'bg-[#F0F3FA] dark:bg-[#232A3B]'
                 }`}
               >
-                <div className={`text-[15px] leading-tight font-mono font-bold tabular-nums ${m.numCls}`}>
-                  {m.count}
+                <div className="text-[12px] leading-[18px] font-semibold text-[#566074] dark:text-slate-400">{field.label}</div>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] leading-[22px] font-bold text-[#0B1220] dark:text-slate-100">
+                  {isBlank ? (isError ? '缺信息' : '—') : field.value}
+                  {(isError || isWarn) && (
+                    <span className={`${CHIP} ${isError ? TONE_CHIP.fail : TONE_CHIP.warning}`}>
+                      {issue?.reason || (isError ? '需处理' : '需复核')}
+                    </span>
+                  )}
                 </div>
-                <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
-                  {m.label}
-                </div>
-              </button>
+              </div>
             );
           })}
         </div>
+      )}
 
-        {report.manualSignOff && report.manualSignOff.decision !== 'pending' && (
-          <div className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-900/60 flex items-center justify-between gap-2 text-[11px]">
-            <span className="inline-flex items-center gap-1 font-semibold text-emerald-800 dark:text-emerald-300 truncate">
-              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-              {SIGN_OFF_LABELS[report.manualSignOff.decision]}
-              {report.manualSignOff.reviewer ? `·${report.manualSignOff.reviewer}` : ''}
-            </span>
-            <button
-              type="button"
-              onClick={() => setInspectorTab('sign_off')}
-              className="text-[#2D5BFF] font-semibold hover:underline shrink-0 cursor-pointer"
-            >
-              改
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Compact 3-Tab Switcher */}
-      <div className="px-2.5 border-b border-[#E5E8F0] dark:border-[#252E42] flex items-center justify-between text-[12px] font-semibold shrink-0 bg-white dark:bg-[#141822]">
-        {(
-          [
-            { id: 'conclusions', label: `结论(${report.checks.length})` },
-            {
-              id: 'title_block',
-              label: `标题栏${titleBlockErrorCount > 0 ? `(${titleBlockErrorCount})` : ''}`,
-              alert: titleBlockErrorCount > 0,
-            },
-            { id: 'sign_off', label: '人工签核' },
-          ] as Array<{ id: InspectorTab; label: string; alert?: boolean }>
-        ).map((tab) => {
-          const active = inspectorTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setInspectorTab(tab.id)}
-              className={`relative py-2 px-1 whitespace-nowrap cursor-pointer transition-colors ${
-                active
-                  ? 'text-[#2D5BFF]'
-                  : tab.alert
-                    ? 'text-red-600 dark:text-red-400'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-              }`}
-            >
-              {tab.label}
-              {active && (
-                <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#2D5BFF]" />
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto bg-[#F4F5F8] dark:bg-[#0C0F16]">
-        {inspectorTab === 'conclusions' && (
-          <div className="p-2.5 space-y-2">
-            {/* Compact Filter Row */}
-            <div className="flex items-center justify-between gap-1.5">
-              <div className="inline-flex items-center gap-0.5 bg-white dark:bg-[#141822] p-0.5 rounded-xl border border-[#E5E8F0] dark:border-[#252E42]">
-                {(
-                  [
-                    { id: 'all', label: '全部' },
-                    { id: 'fail', label: '红' },
-                    { id: 'warning', label: '复核' },
-                    { id: 'pass', label: '绿' },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setFilter(tab.id)}
-                    className={`px-2 py-0.5 text-[11px] font-semibold rounded-lg cursor-pointer ${
-                      filter === tab.id
-                        ? tab.id === 'fail'
-                          ? 'bg-red-600 text-white'
-                          : 'bg-[#151821] dark:bg-slate-100 text-white dark:text-slate-900'
-                        : 'text-slate-500 dark:text-slate-400'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-              {activeCheckId && (
-                <button
-                  type="button"
-                  onClick={() => onSelectCheckId(null)}
-                  className="text-[11px] font-semibold text-[#2D5BFF] hover:underline cursor-pointer"
-                >
-                  取消聚焦
-                </button>
-              )}
-            </div>
-
-            {defectCategorySummary.length > 0 && (
-              <div className="flex flex-wrap gap-1">
-                {defectCategorySummary.map(([cat, count]) => (
-                  <span
-                    key={cat}
-                    className="px-1.5 py-0.5 rounded-md border border-red-200 dark:border-red-900/70 bg-red-50 dark:bg-red-950/35 text-[10px] font-semibold text-red-700 dark:text-red-300 font-mono"
-                  >
-                    {cat}×{count}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {sortedChecks.length === 0 ? (
-              <div className="py-10 text-center typo-caption text-slate-500 bg-white dark:bg-[#141822] rounded-xl border border-[#E5E8F0] dark:border-[#252E42]">
-                当前筛选无记录
-              </div>
-            ) : (
-              <ol className="space-y-1.5">
-                {sortedChecks.map((item, idx) => {
-                  const isSelected = activeCheckId === item.id;
-                  const isEditing = editingId === item.id;
-                  const isFalsePositive = item.reviewDisposition === 'false_positive';
-                  const isVerified = item.reviewDisposition === 'verified';
-                  const isFail = !isFalsePositive && item.status === 'fail';
-                  const isWarn = !isFalsePositive && item.status === 'warning';
-
-                  const leftBar = isFalsePositive
-                    ? 'bg-slate-300 dark:bg-slate-600'
-                    : isFail
-                      ? 'bg-red-600'
-                      : isWarn
-                        ? 'bg-amber-500'
-                        : item.status === 'pass'
-                          ? 'bg-emerald-500'
-                          : 'bg-slate-300 dark:bg-slate-600';
-
-                  return (
-                    <li
-                      key={item.id}
-                      onClick={() => !isEditing && onSelectCheckId(isSelected ? null : item.id)}
-                      className={`relative pl-2.5 pr-2 py-2 rounded-xl border bg-white dark:bg-[#141822] transition-colors overflow-hidden ${
-                        isFalsePositive ? 'opacity-55' : ''
-                      } ${isEditing ? 'border-[#2D5BFF]' : 'cursor-pointer'} ${
-                        !isEditing &&
-                        (isSelected
-                          ? isFail
-                            ? 'border-red-500 bg-red-50/40 dark:bg-red-950/25'
-                            : isWarn
-                              ? 'border-amber-500 bg-amber-50/40 dark:bg-amber-950/20'
-                              : 'border-[#2D5BFF] bg-[#E4EAFF]/40 dark:bg-[#2E1D12]/35'
-                          : 'border-[#E5E8F0] dark:border-[#252E42] hover:border-[#CBD2DF]')
-                      }`}
-                    >
-                      <span className={`absolute left-0 top-0 bottom-0 w-[3px] ${leftBar}`} />
-
-                      <div className="flex items-start justify-between gap-1.5">
-                        <div className="flex flex-wrap items-center gap-1 min-w-0">
-                          <span className="font-mono text-[10px] font-bold text-slate-400">
-                            {idx + 1}.
-                          </span>
-                          <span className="font-mono text-[10.5px] font-bold text-slate-500 dark:text-slate-400">
-                            {item.ruleCode}
-                          </span>
-                          <span
-                            className={`text-[12px] font-semibold ${
-                              isFalsePositive
-                                ? 'line-through text-slate-500'
-                                : 'text-slate-900 dark:text-slate-100'
-                            }`}
-                          >
-                            {item.title}
-                          </span>
-                          {item.defectCategory && item.status !== 'pass' && (
-                            <span className="px-1 py-0.2 rounded bg-red-50 dark:bg-red-950/50 text-[10px] font-semibold text-red-700 dark:text-red-300">
-                              {item.defectCategory}
-                            </span>
-                          )}
-                        </div>
-                        <StatusIcon status={item.status} className="w-3.5 h-3.5 mt-0.5" />
-                      </div>
-
-                      {!isEditing && (
-                        <p
-                          className={`mt-1 text-[11.5px] leading-relaxed break-words ${
-                            isFalsePositive
-                              ? 'line-through text-slate-500'
-                              : isFail
-                                ? 'text-slate-900 dark:text-slate-100 font-medium'
-                                : 'text-slate-600 dark:text-slate-300'
-                          }`}
-                        >
-                          {item.summary}
-                        </p>
-                      )}
-
-                      {!isEditing && (
-                        <div className="mt-1.5 pt-1.5 border-t border-[#F3F4F8] dark:border-[#1B2130] flex items-center justify-between gap-1">
-                          <span className="text-[10px] font-medium text-slate-400 truncate">
-                            {isVerified
-                              ? '✓ 已核实'
-                              : isFalsePositive
-                                ? '已标误报'
-                                : item.isManual
-                                  ? '人工圈选'
-                                  : STATUS_LABELS[item.status]}
-                          </span>
-                          <div className="flex items-center gap-0.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onSetDisposition(item.id, isVerified ? 'pending' : 'verified');
-                              }}
-                              className={`p-1 rounded-lg cursor-pointer ${
-                                isVerified
-                                  ? 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50'
-                                  : 'text-slate-400 hover:text-emerald-600 hover:bg-[#F3F4F8]'
-                              }`}
-                              title="人工核实确认"
-                            >
-                              <CheckCheck className="w-3 h-3" />
-                            </button>
-                            {(item.status === 'fail' || item.status === 'warning' || isFalsePositive) && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onSetDisposition(
-                                    item.id,
-                                    isFalsePositive ? 'pending' : 'false_positive',
-                                  );
-                                }}
-                                className={`p-1 rounded-lg cursor-pointer ${
-                                  isFalsePositive
-                                    ? 'text-amber-600 bg-amber-50 dark:bg-amber-950/50'
-                                    : 'text-slate-400 hover:text-amber-600 hover:bg-[#F3F4F8]'
-                                }`}
-                                title={isFalsePositive ? '恢复计入统计' : '标为误报'}
-                              >
-                                <Ban className="w-3 h-3" />
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={(e) => beginEdit(item, e)}
-                              className="p-1 rounded-lg text-slate-400 hover:text-[#2D5BFF] hover:bg-[#F3F4F8] cursor-pointer"
-                              title="编辑结论"
-                            >
-                              <Pencil className="w-3 h-3" />
-                            </button>
-                            {item.isManual && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (editingId === item.id) setEditingId(null);
-                                  onDeleteCheck(item.id);
-                                }}
-                                className="p-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
-                                title="删除"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      )}
-
-                      {isEditing && (
-                        <div className="mt-2 space-y-1.5 text-[11px]" onClick={(e) => e.stopPropagation()}>
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <select
-                              value={editStatus}
-                              onChange={(e) => setEditStatus(e.target.value as AuditStatus)}
-                              className="px-2 py-1 border border-[#D1D7E4] dark:border-[#34415C] rounded-lg bg-white dark:bg-[#0C0F16] text-slate-900 dark:text-slate-100"
-                            >
-                              <option value="fail">红区·异常</option>
-                              <option value="warning">需复核</option>
-                              <option value="pass">绿区·通过</option>
-                              <option value="na">不适用</option>
-                            </select>
-
-                            {editStatus !== 'pass' && editStatus !== 'na' && (
-                              <select
-                                value={editCategory}
-                                onChange={(e) => setEditCategory(e.target.value as DefectCategory)}
-                                className="px-2 py-1 border border-[#D1D7E4] dark:border-[#34415C] rounded-lg bg-white dark:bg-[#0C0F16] text-slate-900 dark:text-slate-100"
-                              >
-                                {DEFECT_CATEGORY_OPTIONS.map((cat) => (
-                                  <option key={cat} value={cat}>
-                                    {cat}
-                                  </option>
-                                ))}
-                              </select>
-                            )}
-                          </div>
-
-                          <textarea
-                            rows={2}
-                            value={editSummary}
-                            onChange={(e) => setEditSummary(e.target.value)}
-                            placeholder="审图结论..."
-                            className="w-full px-2 py-1 border border-[#D1D7E4] dark:border-[#34415C] rounded-lg bg-white dark:bg-[#0C0F16] text-slate-900 dark:text-slate-100"
-                          />
-
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setEditingId(null);
-                              }}
-                              className="px-2 py-1 rounded-lg border border-[#E5E8F0] dark:border-[#252E42] text-slate-600 dark:text-slate-300 cursor-pointer inline-flex items-center gap-0.5"
-                            >
-                              <X className="w-3 h-3" />
-                              取消
-                            </button>
-                            <button
-                              type="button"
-                              onClick={(e) => saveEdit(item.id, e)}
-                              className="px-2.5 py-1 rounded-lg bg-[#2D5BFF] text-white font-semibold cursor-pointer inline-flex items-center gap-0.5"
-                            >
-                              <Check className="w-3 h-3" />
-                              保存
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
-          </div>
-        )}
-
-        {inspectorTab === 'title_block' && (
-          <div className="p-2.5 space-y-2 text-[12px]">
-            <div className="rounded-xl border border-[#E5E8F0] dark:border-[#252E42] bg-white dark:bg-[#141822] p-2.5 space-y-1.5">
-              <div className="flex justify-between">
-                <span className="text-slate-500">零件类别</span>
-                <span className="font-semibold text-slate-900 dark:text-slate-100">
-                  {PART_CATEGORY_LABELS[report.resolvedCategory]}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">视图数</span>
-                <span className="font-mono text-slate-900 dark:text-slate-100">
-                  {va.viewCount > 0 ? `${va.viewCount} 视图` : '手动模式'}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">包络尺寸</span>
-                <span className="font-mono font-medium text-slate-900 dark:text-slate-100">
-                  {envelopeSummary}
-                </span>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              {titleFields.map((field) => {
-                const isBlank = !field.value || /^[-—–\s]+$/.test(field.value);
-                const issue = fieldIssueMap.get(field.key);
-                const isError = issue?.status === 'error' || issue?.status === 'missing';
-                const isWarn = issue?.status === 'warning';
-
-                return (
-                  <div
-                    key={field.key}
-                    className={`px-2.5 py-2 rounded-xl border ${
-                      isError
-                        ? 'border-red-300 dark:border-red-900/70 bg-red-50/75 dark:bg-red-950/35'
-                        : isWarn
-                          ? 'border-amber-300 dark:border-amber-900/70 bg-amber-50/70 dark:bg-amber-950/30'
-                          : 'border-[#E5E8F0] dark:border-[#252E42] bg-white dark:bg-[#141822]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`text-[11px] ${isError ? 'text-red-700 font-semibold' : 'text-slate-500'}`}>
-                        {field.label}
-                      </span>
-                      <span
-                        className={`font-mono text-[12px] truncate ${
-                          isError
-                            ? 'text-red-700 dark:text-red-300 font-bold'
-                            : isBlank
-                              ? 'text-slate-400'
-                              : 'text-slate-900 dark:text-slate-100 font-semibold'
-                        }`}
-                      >
-                        {isBlank ? (isError ? '缺信息' : '—') : field.value}
-                      </span>
-                    </div>
-                    {(isError || isWarn) && issue?.reason && (
-                      <div className="mt-0.5 text-[10px] text-red-600 dark:text-red-400">{issue.reason}</div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {inspectorTab === 'sign_off' && (
-          <div className="p-3 space-y-3 text-[12px]">
-            <div className="flex items-center gap-2">
-              <IconSignOffStamp className="w-5 h-5" />
-              <span className="typo-h4 text-slate-800 dark:text-slate-200">人工最终复核签核</span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-1.5">
+      {inspectorTab === 'sign_off' && (
+        <div className="grid gap-3 md:grid-cols-2 content-start">
+          <div className="space-y-2.5">
+            <div className="text-[13px] font-bold text-[#566074] dark:text-slate-400">人工最终复核结论</div>
+            <div className="grid grid-cols-2 gap-2">
               {(
                 [
-                  { id: 'pending', label: '待签核', activeCls: 'bg-[#151821] text-white border-[#151821]' },
-                  { id: 'approved', label: '人工通过', activeCls: 'bg-emerald-600 text-white border-emerald-600' },
-                  { id: 'rework', label: '退回修改', activeCls: 'bg-amber-500 text-white border-amber-500' },
-                  { id: 'rejected', label: '人工驳回', activeCls: 'bg-red-600 text-white border-red-600' },
+                  { id: 'pending', label: '待签核', on: 'bg-[#0B1220] text-white' },
+                  { id: 'approved', label: '人工通过', on: 'bg-[#12B76A] text-[#0B1220]' },
+                  { id: 'rework', label: '退回修改', on: 'bg-[#FF8A00] text-[#0B1220]' },
+                  { id: 'rejected', label: '人工驳回', on: 'bg-[#D92D36] text-white' },
                 ] as const
               ).map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
+                  aria-pressed={signDecision === opt.id}
                   onClick={() => {
                     setSignDecision(opt.id);
                     setSignSavedHint(false);
                   }}
-                  className={`flat-btn py-2 px-2 text-[12px] font-semibold rounded-xl border cursor-pointer ${
-                    signDecision === opt.id
-                      ? opt.activeCls
-                      : 'bg-white dark:bg-[#141822] text-slate-700 dark:text-slate-300 border-[#E5E8F0] dark:border-[#252E42]'
+                  className={`h-11 rounded-[14px] text-[14px] font-bold cursor-pointer ${
+                    signDecision === opt.id ? opt.on : 'bg-[#EEF1F8] dark:bg-[#232A3B] text-[#3F4A60] dark:text-slate-300'
                   }`}
                 >
                   {opt.label}
                 </button>
               ))}
             </div>
-
-            <div>
-              <label className="block typo-h4 text-slate-600 dark:text-slate-300 mb-1">复核人</label>
-              <input
-                type="text"
-                value={signReviewer}
-                onChange={(e) => {
-                  setSignReviewer(e.target.value);
-                  setSignSavedHint(false);
-                }}
-                placeholder="例如：Jerry"
-                className="w-full px-3 py-1.5 text-[12px] border border-[#E5E8F0] dark:border-[#34415C] rounded-xl bg-white dark:bg-[#141822] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#2D5BFF]"
-              />
-            </div>
-
-            <div>
-              <label className="block typo-h4 text-slate-600 dark:text-slate-300 mb-1">
-                放行说明 / 复核备注
-              </label>
-              <textarea
-                rows={3}
-                value={signNote}
-                onChange={(e) => {
-                  setSignNote(e.target.value);
-                  setSignSavedHint(false);
-                }}
-                placeholder="填写人工复核意见（随 CSV/JSON 报告导出）"
-                className="w-full px-3 py-1.5 text-[12px] border border-[#E5E8F0] dark:border-[#34415C] rounded-xl bg-white dark:bg-[#141822] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#2D5BFF]"
-              />
-            </div>
-
+            <input
+              type="text"
+              value={signReviewer}
+              onChange={(e) => {
+                setSignReviewer(e.target.value);
+                setSignSavedHint(false);
+              }}
+              placeholder="复核人，例如：Jerry"
+              aria-label="复核人"
+              className={INPUT}
+            />
+          </div>
+          <div className="space-y-2.5">
+            <textarea
+              rows={3}
+              value={signNote}
+              onChange={(e) => {
+                setSignNote(e.target.value);
+                setSignSavedHint(false);
+              }}
+              placeholder="放行说明 / 复核备注（随 CSV/JSON 报告导出）"
+              aria-label="放行说明"
+              className={INPUT}
+            />
             <button
               type="button"
               onClick={() => {
@@ -919,15 +720,17 @@ export const AuditReportPanel: React.FC<AuditReportPanelProps> = ({
                 });
                 setSignSavedHint(true);
               }}
-              className="flat-btn w-full py-2 px-3 text-[12px] font-semibold text-white bg-[#2D5BFF] hover:bg-[#1F46D6] rounded-xl cursor-pointer inline-flex items-center justify-center gap-1.5"
+              className="w-full h-11 rounded-[14px] bg-[#0B1220] hover:bg-[#1E2B47] text-white text-[14px] font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Check className="w-3.5 h-3.5" />
-              <span>{signSavedHint ? '已保存人工签核' : '保存签核结论'}</span>
+              <span className="text-[#FFD21F]">
+                <MdiIcon name="decagram" size={22} />
+              </span>
+              {signSavedHint ? '已保存人工签核' : '保存签核结论'}
             </button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </>,
-    exportButtons,
+    header,
   );
 };

@@ -200,7 +200,7 @@ async function bootstrap() {
     res.json({
       ok: true,
       service: 'quick-workpiece-pdf-review',
-      version: '2.0.0',
+      version: '2.0.1',
       host: HOST,
       activeEngine: cfg.engineConfig.activeEngine,
       providers: getRegisteredProviders(),
