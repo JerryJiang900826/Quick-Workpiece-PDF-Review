@@ -4,6 +4,66 @@ export type AuditStatus = 'pass' | 'fail' | 'warning' | 'na';
 export type AuditMode = 'strict' | 'standard';
 export type HardnessRequirementLocation = 'none' | 'title_block' | 'drawing_notes' | 'forbidden';
 export type SurfaceTreatmentMode = 'restricted' | 'forbidden' | 'any';
+export type AuditEngineType = 'agy-cli' | 'gemini-api' | 'openai-compat';
+export type CheckReviewDisposition = 'pending' | 'verified' | 'false_positive';
+export type ManualSignOffDecision = 'pending' | 'approved' | 'rejected' | 'rework';
+
+export interface ManualSignOff {
+  decision: ManualSignOffDecision;
+  reviewer: string;
+  note: string;
+  signedAt: string | null;
+}
+
+export interface EnginePublicConfig {
+  activeEngine: AuditEngineType;
+  agyCli: {
+    binaryPath: string;
+    standardModel: string;
+    strictModel: string;
+    timeoutSec: number;
+    maxConcurrency: number;
+  };
+  geminiApi: {
+    model: string;
+    hasApiKey: boolean;
+  };
+  openaiCompat: {
+    baseUrl: string;
+    model: string;
+    hasApiKey: boolean;
+  };
+}
+
+export interface AdminAuthStatus {
+  initialized: boolean;
+  authenticated: boolean;
+  username: string;
+  requireAdminForRules: boolean;
+  expiresAt?: string;
+}
+
+export interface RulesSnapshotMeta {
+  id: string;
+  createdAt: string;
+  updatedBy: string;
+  reason: string;
+}
+
+export interface AuditHistoryEntry {
+  id: string;
+  fileName: string;
+  drawingNumber: string | null;
+  resolvedCategory: ResolvedPartCategory;
+  overallStatus: 'pass' | 'fail' | 'warning';
+  failCount: number;
+  warningCount: number;
+  passCount: number;
+  engineUsed: string;
+  durationMs: number;
+  auditedAt: string;
+  manualSignOff?: ManualSignOff;
+}
 
 /** Concise standardized engineering defect categories */
 export type DefectCategory =
@@ -277,6 +337,7 @@ export interface AuditCheckItem {
   highlights: AuditHighlight[];
   isManual?: boolean;
   isManuallyEdited?: boolean;
+  reviewDisposition?: CheckReviewDisposition;
 }
 
 export interface TitleBlockFieldIssue {
@@ -322,6 +383,10 @@ export interface AuditReport {
   titleBlockIssues: TitleBlockFieldIssue[];
   extraction: DrawingExtractionResult;
   checks: AuditCheckItem[];
+  manualSignOff?: ManualSignOff;
+  engineUsed?: string;
+  durationMs?: number;
+  cached?: boolean;
 }
 
 export interface SampleDrawingInfo {
@@ -337,9 +402,12 @@ export interface AuditRequestPayload {
   fileName: string;
   pdfBase64: string;
   renderedImageBase64?: string;
+  renderedImageMime?: 'image/jpeg' | 'image/png';
   partCategory: PartCategory;
   auditMode?: AuditMode;
-  materialRules: MaterialRule[];
-  customRules: CustomAuditRule[];
+  materialRules?: MaterialRule[];
+  customRules?: CustomAuditRule[];
   coreModuleConfigs?: CoreModuleConfig[];
+  engineOverride?: AuditEngineType;
+  skipCache?: boolean;
 }

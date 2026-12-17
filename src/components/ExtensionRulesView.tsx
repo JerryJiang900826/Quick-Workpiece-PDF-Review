@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Check, Copy, Pencil, Plus, RefreshCw, RotateCcw, Trash2, X } from 'lucide-react';
+import { Check, Copy, Lock, Pencil, Plus, RefreshCw, RotateCcw, Trash2, X } from 'lucide-react';
+import { IconRuleGears } from './EngineeringIcons';
 import {
   CoreModuleConfig,
   CustomAuditRule,
@@ -13,6 +14,8 @@ interface ExtensionRulesViewProps {
   onChangeCoreModuleConfigs: (configs: CoreModuleConfig[]) => void;
   customRules: CustomAuditRule[];
   onChangeCustomRules: (rules: CustomAuditRule[]) => void;
+  canEdit: boolean;
+  onRequestAdminUnlock: () => void;
 }
 
 const ALL_RESOLVED_CATS: ResolvedPartCategory[] = ['lathe', 'cnc', 'sheet_metal'];
@@ -33,8 +36,8 @@ Content-Type: application/json
   "fileName": "DEMO-PART-001.pdf",
   "pdfBase64": "<BASE64_PDF_BYTES>",
   "partCategory": "auto", // "auto" | "lathe" | "cnc" | "sheet_metal"
-  "coreModuleConfigs": [ /* 可自定义各核心审图模块开关、适用零件、严重等级与补充规则 */ ],
-  "materialRules": [ /* 可注入企业自定义材质表处规范 */ ],
+  "coreModuleConfigs": [ /* 核心模块开关、适用零件、严重等级与补充条件 */ ],
+  "materialRules": [ /* 企业自定义材质表处规范 */ ],
   "customRules": [
     {
       "id": "ext-gdt-datum",
@@ -53,13 +56,13 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
   onChangeCoreModuleConfigs,
   customRules,
   onChangeCustomRules,
+  canEdit,
+  onRequestAdminUnlock,
 }) => {
-  // Core module inline editor state
   const [editingCoreId, setEditingCoreId] = useState<string | null>(null);
   const [coreDraft, setCoreDraft] = useState<CoreModuleConfig | null>(null);
   const [coreFormError, setCoreFormError] = useState<string | null>(null);
 
-  // Custom extension rule create/edit state
   const [showNewForm, setShowNewForm] = useState(false);
   const [editingCustomId, setEditingCustomId] = useState<string | null>(null);
   const [code, setCode] = useState('');
@@ -67,14 +70,17 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
   const [description, setDescription] = useState('');
   const [promptInstruction, setPromptInstruction] = useState('');
   const [severity, setSeverity] = useState<'fail' | 'warning'>('warning');
-  const [categories, setCategories] = useState<ResolvedPartCategory[]>(['lathe', 'cnc', 'sheet_metal']);
+  const [categories, setCategories] = useState<ResolvedPartCategory[]>([
+    'lathe',
+    'cnc',
+    'sheet_metal',
+  ]);
   const [formError, setFormError] = useState<string | null>(null);
 
   const [copied, setCopied] = useState(false);
   const [liveSchema, setLiveSchema] = useState<string | null>(null);
   const [loadingSchema, setLoadingSchema] = useState(false);
 
-  // --- Core Module Handlers ---
   const toggleCoreModule = (id: string) => {
     onChangeCoreModuleConfigs(
       coreModuleConfigs.map((m) => (m.id === id ? { ...m, enabled: !m.enabled } : m)),
@@ -138,7 +144,6 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
     cancelEditCore();
   };
 
-  // --- Custom Extension Rule Handlers ---
   const toggleRule = (id: string) => {
     onChangeCustomRules(
       customRules.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r)),
@@ -240,7 +245,7 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      // Ignore clipboard failures in restricted iframes
+      // Ignore clipboard failures
     }
   };
 
@@ -258,72 +263,91 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
   };
 
   const inputClass =
-    'w-full px-3 py-2 border border-[#DCE1EC] dark:border-[#394156] rounded-xl bg-white dark:bg-[#171A21] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#1A56DB] dark:focus:border-[#82B1FF] transition-colors';
+    'w-full px-3 py-1.5 text-[13px] border border-[#E2E6EE] dark:border-[#354257] rounded-md bg-white dark:bg-[#0D1117] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA] transition-colors';
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-8 space-y-10">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-[#DCE1EC] dark:border-[#2E3444]">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-            审图核心模块与扩展规则接口
-          </h1>
-          <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400 max-w-3xl">
-            内置核心审图模块与可插拔扩展规则均支持自定义修改、启停及即时生效（本地保存）；当前开放自由配置，后期需求稳定后可切换为仅授权管理员修改。
-          </p>
+    <div className="max-w-[1240px] mx-auto px-6 py-6 space-y-6">
+      {/* Page Header (Xiaomi HyperOS Rounded Contrast Banner) */}
+      <div className="flex flex-wrap items-center justify-between gap-4 p-5 rounded-2xl bg-white/95 dark:bg-[#141822]/95 border border-white dark:border-[#252E42]">
+        <div className="flex items-start gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-[#FFF2E8] dark:bg-[#2E1D12] border border-[#FF6900]/25 flex items-center justify-center shrink-0">
+            <IconRuleGears className="w-6 h-6" />
+          </div>
+          <div>
+            <h1 className="typo-h1 text-slate-900 dark:text-slate-100">
+              审图核心模块与扩展规则接口
+            </h1>
+            <p className="mt-1 typo-body text-slate-500 dark:text-slate-400 max-w-3xl">
+              核心审图模块（R1–R7）与可插拔扩展规则均持久化保存在服务端并自动记录快照，支持管理员动态启停、自定义条件及 REST API 外部集成。
+            </p>
+          </div>
         </div>
-        <div className="flex items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={resetCoreModules}
-            className="m3-interactive inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#1D212B] border border-[#DCE1EC] dark:border-[#2E3444] hover:bg-[#EEF1F8] dark:hover:bg-[#262B38] rounded-xl m3-elev-1 whitespace-nowrap cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>恢复默认核心模块</span>
-          </button>
-          <button
-            type="button"
-            onClick={startNewCustomRule}
-            className="m3-interactive inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#1A56DB] hover:bg-[#1648B8] dark:bg-[#3B76F6] dark:hover:bg-[#5085F8] rounded-xl m3-elev-2 whitespace-nowrap cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>新建自定义审图规则</span>
-          </button>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {canEdit ? (
+            <>
+              <button
+                type="button"
+                onClick={resetCoreModules}
+                className="flat-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold text-slate-700 dark:text-slate-200 bg-[#F5F6FA] dark:bg-[#1B2130] border border-[#E5E8F0] dark:border-[#252E42] hover:bg-[#EBEDF3] rounded-xl whitespace-nowrap cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>恢复默认核心模块</span>
+              </button>
+              <button
+                type="button"
+                onClick={startNewCustomRule}
+                className="flat-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-semibold text-white bg-[#FF6900] hover:bg-[#E85D00] rounded-xl whitespace-nowrap cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>新建扩展规则</span>
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={onRequestAdminUnlock}
+              className="flat-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-semibold text-white bg-[#151821] hover:bg-[#242A3B] dark:bg-[#FF6900] rounded-xl whitespace-nowrap cursor-pointer"
+            >
+              <Lock className="w-3.5 h-3.5 text-[#FF6900] dark:text-white" />
+              <span>只读模式 · 解锁管理员</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Inline Editor for Core Audit Module (matches MaterialMatrixView UX) */}
-      {editingCoreId && coreDraft && (
-        <div className="bg-white dark:bg-[#1D212B] border border-[#DCE1EC] dark:border-[#2E3444] rounded-2xl m3-elev-2 p-5">
-          <div className="flex items-center justify-between pb-3 border-b border-[#EEF1F8] dark:border-[#2E3444]">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              编辑内置核心审图模块 · {coreDraft.ruleCode} {coreDraft.name}
+      {/* Inline Editor for Core Audit Module */}
+      {canEdit && editingCoreId && coreDraft && (
+        <div className="bg-white dark:bg-[#141921] border border-[#2563EB]/50 rounded-md p-5">
+          <div className="flex items-center justify-between pb-3 border-b border-[#E2E6EE] dark:border-[#263040]">
+            <h2 className="typo-h2 text-slate-900 dark:text-slate-100">
+              编辑核心审图模块 · {coreDraft.ruleCode} {coreDraft.name}
             </h2>
             <button
               type="button"
               onClick={cancelEditCore}
-              className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg cursor-pointer"
+              className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded cursor-pointer"
               aria-label="关闭表单"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4 text-[12px]">
             <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block typo-h4 text-slate-700 dark:text-slate-300 mb-1.5">
                 规则编号
               </label>
               <input
                 type="text"
                 value={coreDraft.ruleCode}
                 disabled
-                className={`${inputClass} font-mono opacity-70 cursor-not-allowed`}
+                className={`${inputClass} font-mono opacity-65 cursor-not-allowed`}
               />
             </div>
 
             <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block typo-h4 text-slate-700 dark:text-slate-300 mb-1.5">
                 模块名称 *
               </label>
               <input
@@ -335,7 +359,7 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
             </div>
 
             <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block typo-h4 text-slate-700 dark:text-slate-300 mb-1.5">
                 异常判定等级
               </label>
               <select
@@ -351,7 +375,7 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
             </div>
 
             <div className="md:col-span-3">
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block typo-h4 text-slate-700 dark:text-slate-300 mb-1.5">
                 适用零件类型 *
               </label>
               <div className="flex flex-wrap items-center gap-5">
@@ -364,7 +388,7 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
                       type="checkbox"
                       checked={coreDraft.applicableCategories.includes(cat)}
                       onChange={() => toggleCoreDraftCategory(cat)}
-                      className="rounded border-slate-300 dark:border-slate-600 text-blue-700 focus:ring-blue-600"
+                      className="rounded border-slate-300 dark:border-slate-600 text-[#2563EB]"
                     />
                     <span>{PART_CATEGORY_LABELS[cat]}</span>
                   </label>
@@ -373,7 +397,7 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
             </div>
 
             <div className="md:col-span-3">
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block typo-h4 text-slate-700 dark:text-slate-300 mb-1.5">
                 模块规范说明
               </label>
               <input
@@ -386,37 +410,37 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
             </div>
 
             <div className="md:col-span-3">
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                自定义补充审图条件（可选，自动注入 AI 审图规则）
+              <label className="block typo-h4 text-slate-700 dark:text-slate-300 mb-1.5">
+                自定义补充审图条件（可选，自动注入 AI 审图管线）
               </label>
               <textarea
                 rows={3}
                 value={coreDraft.customGuidance}
                 onChange={(e) => setCoreDraft({ ...coreDraft, customGuidance: e.target.value })}
-                placeholder="例如：若某类特殊图框/特征有额外放宽或收紧条件，可直接写在此处，下一次审图自动生效..."
+                placeholder="例如：若某类特殊图框/特征有额外放宽或收紧条件，可直接写在此处..."
                 className={inputClass}
               />
             </div>
           </div>
 
           {coreFormError && (
-            <p className="mt-3 text-xs text-red-700 dark:text-red-400 font-medium">
+            <p className="mt-3 text-[12px] text-red-600 dark:text-red-400 font-medium">
               {coreFormError}
             </p>
           )}
 
-          <div className="mt-4 pt-3 border-t border-[#EEF1F8] dark:border-[#2E3444] flex justify-end gap-2">
+          <div className="mt-4 pt-3 border-t border-[#E2E6EE] dark:border-[#263040] flex justify-end gap-2">
             <button
               type="button"
               onClick={cancelEditCore}
-              className="m3-interactive px-3.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#171A21] border border-[#DCE1EC] dark:border-[#2E3444] hover:bg-[#EEF1F8] dark:hover:bg-[#262B38] rounded-xl cursor-pointer"
+              className="flat-btn px-3 py-1.5 text-[12px] font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#141921] border border-[#E2E6EE] dark:border-[#263040] hover:bg-[#F1F3F7] dark:hover:bg-[#1B222D] rounded-md cursor-pointer"
             >
               取消
             </button>
             <button
               type="button"
               onClick={saveCoreDraft}
-              className="m3-interactive inline-flex items-center gap-1 px-4 py-1.5 text-xs font-medium text-white bg-[#1A56DB] hover:bg-[#1648B8] dark:bg-[#3B76F6] dark:hover:bg-[#5085F8] rounded-xl m3-elev-1 cursor-pointer"
+              className="flat-btn inline-flex items-center gap-1 px-3.5 py-1.5 text-[12px] font-medium text-white bg-[#2563EB] hover:bg-[#1D4ED8] rounded-md cursor-pointer"
             >
               <Check className="w-3.5 h-3.5" />
               <span>保存核心模块</span>
@@ -426,10 +450,10 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
       )}
 
       {/* Create / Edit Custom Extension Rule Form */}
-      {showNewForm && (
-        <div className="bg-white dark:bg-[#1D212B] border border-[#DCE1EC] dark:border-[#2E3444] rounded-2xl m3-elev-2 p-5">
-          <div className="flex items-center justify-between pb-3 border-b border-[#EEF1F8] dark:border-[#2E3444]">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+      {canEdit && showNewForm && (
+        <div className="bg-white dark:bg-[#141921] border border-[#2563EB]/50 rounded-md p-5">
+          <div className="flex items-center justify-between pb-3 border-b border-[#E2E6EE] dark:border-[#263040]">
+            <h2 className="typo-h2 text-slate-900 dark:text-slate-100">
               {editingCustomId ? `编辑扩展审图规则 · ${code}` : '注册新的可扩展审图规则'}
             </h2>
             <button
@@ -438,16 +462,16 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
                 setShowNewForm(false);
                 setEditingCustomId(null);
               }}
-              className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg cursor-pointer"
+              className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded cursor-pointer"
               aria-label="关闭"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4 text-[12px]">
             <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block typo-h4 text-slate-700 dark:text-slate-300 mb-1.5">
                 规则编号
               </label>
               <input
@@ -460,7 +484,7 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
             </div>
 
             <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block typo-h4 text-slate-700 dark:text-slate-300 mb-1.5">
                 规则名称 *
               </label>
               <input
@@ -473,7 +497,7 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
             </div>
 
             <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block typo-h4 text-slate-700 dark:text-slate-300 mb-1.5">
                 未通过严重等级
               </label>
               <select
@@ -481,16 +505,16 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
                 onChange={(e) => setSeverity(e.target.value as 'fail' | 'warning')}
                 className={inputClass}
               >
-                <option value="fail">不合格（阻断放行）</option>
+                <option value="fail">红区·不合格（阻断放行）</option>
                 <option value="warning">需复核（工艺提示）</option>
               </select>
             </div>
 
             <div className="md:col-span-3">
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block typo-h4 text-slate-700 dark:text-slate-300 mb-1.5">
                 适用零件类型 *
               </label>
-              <div className="flex flex-wrap items-center gap-4">
+              <div className="flex flex-wrap items-center gap-5">
                 {ALL_RESOLVED_CATS.map((cat) => (
                   <label
                     key={cat}
@@ -500,7 +524,7 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
                       type="checkbox"
                       checked={categories.includes(cat)}
                       onChange={() => toggleCategory(cat)}
-                      className="rounded border-slate-300 dark:border-slate-600 text-blue-700 focus:ring-blue-600"
+                      className="rounded border-slate-300 dark:border-slate-600 text-[#2563EB]"
                     />
                     <span>{PART_CATEGORY_LABELS[cat]}</span>
                   </label>
@@ -509,7 +533,7 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
             </div>
 
             <div className="md:col-span-3">
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block typo-h4 text-slate-700 dark:text-slate-300 mb-1.5">
                 简要说明
               </label>
               <input
@@ -522,7 +546,7 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
             </div>
 
             <div className="md:col-span-3">
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block typo-h4 text-slate-700 dark:text-slate-300 mb-1.5">
                 图面核验逻辑与判定指令 *
               </label>
               <textarea
@@ -536,24 +560,24 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
           </div>
 
           {formError && (
-            <p className="mt-3 text-xs text-red-700 dark:text-red-400 font-medium">{formError}</p>
+            <p className="mt-3 text-[12px] text-red-600 dark:text-red-400 font-medium">{formError}</p>
           )}
 
-          <div className="mt-4 pt-3 border-t border-[#EEF1F8] dark:border-[#2E3444] flex justify-end gap-2">
+          <div className="mt-4 pt-3 border-t border-[#E2E6EE] dark:border-[#263040] flex justify-end gap-2">
             <button
               type="button"
               onClick={() => {
                 setShowNewForm(false);
                 setEditingCustomId(null);
               }}
-              className="m3-interactive px-3.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#171A21] border border-[#DCE1EC] dark:border-[#2E3444] hover:bg-[#EEF1F8] dark:hover:bg-[#262B38] rounded-xl cursor-pointer"
+              className="flat-btn px-3 py-1.5 text-[12px] font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#141921] border border-[#E2E6EE] dark:border-[#263040] hover:bg-[#F1F3F7] dark:hover:bg-[#1B222D] rounded-md cursor-pointer"
             >
               取消
             </button>
             <button
               type="button"
               onClick={handleSaveCustomRule}
-              className="m3-interactive px-4 py-1.5 text-xs font-medium text-white bg-[#1A56DB] hover:bg-[#1648B8] dark:bg-[#3B76F6] dark:hover:bg-[#5085F8] rounded-xl m3-elev-1 cursor-pointer"
+              className="flat-btn px-3.5 py-1.5 text-[12px] font-medium text-white bg-[#2563EB] hover:bg-[#1D4ED8] rounded-md cursor-pointer"
             >
               {editingCustomId ? '保存规则修改' : '添加并启用规则'}
             </button>
@@ -561,88 +585,87 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
         </div>
       )}
 
-      {/* Editable Core Audit Modules + Pluggable Extension Rules */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* Editable Core Modules */}
-        <section className="lg:col-span-6 space-y-3">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              内置核心审图模块（可自定义修改）
+      {/* Two-Column Core Modules & Pluggable Extension Rules */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Core Audit Modules */}
+        <section className="lg:col-span-6 space-y-2.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="typo-h2 text-slate-900 dark:text-slate-100">
+              内置核心审图模块（R1–R7）
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              支持自定义各模块启停、适用零件类型、判定等级与补充条件，修改后即时生效。
-            </p>
+            <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+              已启用 {coreModuleConfigs.filter((m) => m.enabled).length}/{coreModuleConfigs.length}
+            </span>
           </div>
-          <div className="bg-white dark:bg-[#1D212B] border border-[#DCE1EC] dark:border-[#2E3444] rounded-2xl m3-elev-1 divide-y divide-[#EEF1F8] dark:divide-[#2E3444]/80 overflow-hidden">
+          <div className="bg-white/95 dark:bg-[#141822]/95 border border-white dark:border-[#252E42] rounded-2xl divide-y divide-[#E5E8F0] dark:divide-[#252E42] overflow-hidden">
             {coreModuleConfigs.map((mod) => (
               <div
                 key={mod.id}
-                className={`px-4 py-3.5 flex items-start justify-between gap-3 transition-colors ${
-                  mod.enabled ? '' : 'opacity-60'
+                className={`px-4 py-3 flex items-start justify-between gap-3 transition-colors hover:bg-[#F7F8FA] dark:hover:bg-[#1B222D]/40 ${
+                  mod.enabled ? '' : 'opacity-55'
                 }`}
               >
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                    <span className="font-mono font-semibold text-[#1A56DB] dark:text-[#82B1FF]">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
+                    <span className="px-1.5 py-0.5 rounded bg-[#EFF4FF] dark:bg-[#17253D] font-mono font-bold text-[11px] text-[#2563EB] dark:text-[#60A5FA]">
                       {mod.ruleCode}
                     </span>
                     <span className="font-semibold text-slate-900 dark:text-slate-100">
                       {mod.name}
                     </span>
-                    <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
-                      ·
-                    </span>
-                    <span className="text-slate-500 dark:text-slate-400">
-                      {mod.applicableCategories.map((c) => PART_CATEGORY_LABELS[c]).join(' / ')}
-                    </span>
-                    <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
-                      ·
-                    </span>
                     <span
-                      className={
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
                         mod.severity === 'fail'
-                          ? 'text-red-700 dark:text-red-400 font-medium'
-                          : 'text-amber-700 dark:text-amber-400 font-medium'
-                      }
+                          ? 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-900/60'
+                          : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-900/60'
+                      }`}
                     >
                       {mod.severity === 'fail' ? '红区阻断' : '需复核'}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <p className="mt-1.5 text-[12px] text-slate-600 dark:text-slate-300 leading-relaxed">
                     {mod.description}
                   </p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>适用：{mod.applicableCategories.map((c) => PART_CATEGORY_LABELS[c]).join(' / ')}</span>
+                  </div>
                   {mod.customGuidance && (
-                    <p className="mt-1 text-[11px] text-[#1A56DB] dark:text-[#82B1FF] leading-relaxed">
-                      自定义条件：{mod.customGuidance}
+                    <p className="mt-1.5 px-2 py-1 rounded bg-[#EFF4FF]/70 dark:bg-[#17253D]/60 border border-[#BFDBFE] dark:border-[#2563EB]/40 text-[11px] text-[#1E40AF] dark:text-[#93C5FD] leading-relaxed">
+                      补充条件：{mod.customGuidance}
                     </p>
                   )}
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0 pt-0.5">
-                  <button
-                    type="button"
-                    onClick={() => startEditCore(mod)}
-                    className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-[#1A56DB] dark:hover:text-[#82B1FF] hover:bg-[#D8E5FF]/50 dark:hover:bg-[#1B386E]/60 rounded-lg transition-colors cursor-pointer"
-                    title="自定义修改此核心模块"
-                    aria-label={`编辑 ${mod.name}`}
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => startEditCore(mod)}
+                      className="flat-btn p-1.5 text-slate-500 hover:text-[#2563EB] dark:hover:text-[#60A5FA] hover:bg-[#EFF4FF] dark:hover:bg-[#17253D] rounded cursor-pointer"
+                      title="自定义修改此核心模块"
+                      aria-label={`编辑 ${mod.name}`}
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     role="switch"
                     aria-checked={mod.enabled}
-                    onClick={() => toggleCoreModule(mod.id)}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 transition-colors ${
+                    disabled={!canEdit}
+                    onClick={() => canEdit && toggleCoreModule(mod.id)}
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
+                      canEdit ? 'cursor-pointer' : 'cursor-not-allowed opacity-55'
+                    } ${
                       mod.enabled
-                        ? 'bg-[#1A56DB] dark:bg-[#3B76F6] border-transparent'
-                        : 'bg-[#E6EAF3] dark:bg-[#262B38] border-[#C5CEE0] dark:border-[#394156]'
+                        ? 'bg-[#FF6900] border-transparent'
+                        : 'bg-[#E5E8F0] dark:bg-[#252E42] border-[#D1D7E4] dark:border-[#34415C]'
                     }`}
-                    title={mod.enabled ? '点击暂停此核心模块' : '点击启用此核心模块'}
+                    title={canEdit ? (mod.enabled ? '暂停此模块' : '启用此模块') : '管理员解锁后可切换'}
                   >
                     <span
-                      className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white m3-elev-1 transition-transform ${
-                        mod.enabled ? 'translate-x-5' : 'translate-x-0.5'
+                      className={`pointer-events-none inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                        mod.enabled ? 'translate-x-4' : 'translate-x-0.5'
                       }`}
                     />
                   </button>
@@ -653,71 +676,85 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
         </section>
 
         {/* Pluggable Extension Rules */}
-        <section className="lg:col-span-6 space-y-3">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              可插拔扩展审图规则
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              开启的规则将在下一次自动审图时动态注入解析管线，并输出至同一份审核报告中。
-            </p>
+        <section className="lg:col-span-6 space-y-2.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="typo-h2 text-slate-900 dark:text-slate-100">可插拔扩展审图规则</h2>
+            <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+              已启用 {customRules.filter((r) => r.enabled).length}/{customRules.length}
+            </span>
           </div>
-          <div className="bg-white dark:bg-[#1D212B] border border-[#DCE1EC] dark:border-[#2E3444] rounded-2xl m3-elev-1 divide-y divide-[#EEF1F8] dark:divide-[#2E3444]/80 overflow-hidden">
+          <div className="bg-white/95 dark:bg-[#141822]/95 border border-white dark:border-[#252E42] rounded-2xl divide-y divide-[#E5E8F0] dark:divide-[#252E42] overflow-hidden">
             {customRules.map((rule) => (
-              <div key={rule.id} className="px-4 py-3.5 flex items-start justify-between gap-4">
+              <div
+                key={rule.id}
+                className={`px-4 py-3 flex items-start justify-between gap-4 transition-colors hover:bg-[#F7F8FA] dark:hover:bg-[#1B222D]/40 ${
+                  rule.enabled ? '' : 'opacity-60'
+                }`}
+              >
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                    <span className="font-mono font-semibold text-slate-500 dark:text-slate-400">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
+                    <span className="px-1.5 py-0.5 rounded bg-[#F1F3F7] dark:bg-[#1B222D] border border-[#E2E6EE] dark:border-[#263040] font-mono font-semibold text-[11px] text-slate-600 dark:text-slate-300">
                       {rule.code}
                     </span>
                     <span className="font-semibold text-slate-900 dark:text-slate-100">
                       {rule.name}
                     </span>
-                    <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
-                      ·
-                    </span>
-                    <span className="text-slate-500 dark:text-slate-400">
-                      {rule.applicableCategories.map((c) => PART_CATEGORY_LABELS[c]).join(' / ')}
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                        rule.severity === 'fail'
+                          ? 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-900/60'
+                          : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-900/60'
+                      }`}
+                    >
+                      {rule.severity === 'fail' ? '红区阻断' : '需复核'}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <p className="mt-1.5 text-[12px] text-slate-600 dark:text-slate-300 leading-relaxed">
                     {rule.description}
                   </p>
+                  <div className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    适用：{rule.applicableCategories.map((c) => PART_CATEGORY_LABELS[c]).join(' / ')}
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0 pt-0.5">
-                  <button
-                    type="button"
-                    onClick={() => startEditCustomRule(rule)}
-                    className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-[#1A56DB] dark:hover:text-[#82B1FF] hover:bg-[#D8E5FF]/50 dark:hover:bg-[#1B386E]/60 rounded-lg transition-colors cursor-pointer"
-                    title="编辑扩展规则"
-                    aria-label={`编辑 ${rule.name}`}
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
+                <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => startEditCustomRule(rule)}
+                      className="flat-btn p-1.5 text-slate-500 hover:text-[#2563EB] dark:hover:text-[#60A5FA] hover:bg-[#EFF4FF] dark:hover:bg-[#17253D] rounded cursor-pointer"
+                      title="编辑扩展规则"
+                      aria-label={`编辑 ${rule.name}`}
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     role="switch"
                     aria-checked={rule.enabled}
-                    onClick={() => toggleRule(rule.id)}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 transition-colors ${
+                    disabled={!canEdit}
+                    onClick={() => canEdit && toggleRule(rule.id)}
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
+                      canEdit ? 'cursor-pointer' : 'cursor-not-allowed opacity-55'
+                    } ${
                       rule.enabled
-                        ? 'bg-[#1A56DB] dark:bg-[#3B76F6] border-transparent'
-                        : 'bg-[#E6EAF3] dark:bg-[#262B38] border-[#C5CEE0] dark:border-[#394156]'
+                        ? 'bg-[#FF6900] border-transparent'
+                        : 'bg-[#E5E8F0] dark:bg-[#252E42] border-[#D1D7E4] dark:border-[#34415C]'
                     }`}
-                    title={rule.enabled ? '点击禁用该扩展规则' : '点击启用该扩展规则'}
+                    title={canEdit ? (rule.enabled ? '禁用此规则' : '启用此规则') : '管理员解锁后可切换'}
                   >
                     <span
-                      className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white m3-elev-1 transition-transform ${
-                        rule.enabled ? 'translate-x-5' : 'translate-x-0.5'
+                      className={`pointer-events-none inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                        rule.enabled ? 'translate-x-4' : 'translate-x-0.5'
                       }`}
                     />
                   </button>
-                  {!rule.isBuiltInExtension && (
+                  {canEdit && !rule.isBuiltInExtension && (
                     <button
                       type="button"
                       onClick={() => deleteRule(rule.id)}
-                      className="p-1 text-slate-400 dark:text-slate-500 hover:text-red-700 dark:hover:text-red-400 rounded-lg cursor-pointer"
+                      className="flat-btn p-1.5 text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 rounded cursor-pointer"
                       aria-label={`删除 ${rule.name}`}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -731,14 +768,14 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
       </div>
 
       {/* Developer Integration Contract & Live Schema Inspector */}
-      <section className="space-y-3 pt-4 border-t border-[#DCE1EC] dark:border-[#2E3444]">
+      <section className="space-y-3 pt-4 border-t border-[#E2E6EE] dark:border-[#263040]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="typo-h2 text-slate-900 dark:text-slate-100">
               外部系统集成与插件接口契约
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              支持通过 REST API 对接企业 PDM、PLM 或图文档管理系统，或在服务端注册新的 AuditRulePlugin 插件。
+            <p className="typo-caption text-slate-500 dark:text-slate-400 mt-0.5">
+              通过标准 REST API 对接企业 PDM / PLM / ERP 系统，或在服务端注册新的 AuditRulePlugin 插件。
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -746,7 +783,7 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
               type="button"
               onClick={handleFetchSchema}
               disabled={loadingSchema}
-              className="m3-interactive inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#1D212B] border border-[#DCE1EC] dark:border-[#2E3444] hover:bg-[#EEF1F8] dark:hover:bg-[#262B38] rounded-xl m3-elev-1 cursor-pointer"
+              className="flat-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#141921] border border-[#E2E6EE] dark:border-[#263040] hover:bg-[#F1F3F7] dark:hover:bg-[#1B222D] rounded-md cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loadingSchema ? 'animate-spin' : ''}`} />
               <span>调试 GET /api/rules/schema</span>
@@ -754,10 +791,10 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
             <button
               type="button"
               onClick={handleCopySnippet}
-              className="m3-interactive inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#1D212B] border border-[#DCE1EC] dark:border-[#2E3444] hover:bg-[#EEF1F8] dark:hover:bg-[#262B38] rounded-xl m3-elev-1 cursor-pointer"
+              className="flat-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#141921] border border-[#E2E6EE] dark:border-[#263040] hover:bg-[#F1F3F7] dark:hover:bg-[#1B222D] rounded-md cursor-pointer"
             >
               {copied ? (
-                <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               ) : (
                 <Copy className="w-3.5 h-3.5" />
               )}
@@ -767,24 +804,26 @@ export const ExtensionRulesView: React.FC<ExtensionRulesViewProps> = ({
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <pre className="bg-[#121620] text-slate-100 border border-[#2E3444] rounded-2xl m3-elev-1 p-4 text-xs font-mono leading-relaxed overflow-x-auto">
+          <pre className="bg-[#0D1117] text-slate-200 border border-[#263040] rounded-md p-4 text-[12px] font-mono leading-relaxed overflow-x-auto">
             <code>{PLUGIN_INTERFACE_SNIPPET}</code>
           </pre>
 
-          <div className="bg-white dark:bg-[#1D212B] border border-[#DCE1EC] dark:border-[#2E3444] rounded-2xl m3-elev-1 flex flex-col overflow-hidden">
-            <div className="px-4 py-2.5 border-b border-[#DCE1EC] dark:border-[#2E3444] bg-[#EEF1F8]/70 dark:bg-[#171A21] flex items-center justify-between text-xs">
+          <div className="bg-white dark:bg-[#141921] border border-[#E2E6EE] dark:border-[#263040] rounded-md flex flex-col overflow-hidden">
+            <div className="px-4 py-2 border-b border-[#E2E6EE] dark:border-[#263040] bg-[#F7F8FA] dark:bg-[#1B222D]/70 flex items-center justify-between text-[12px]">
               <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">
                 GET /api/rules/schema 实时响应
               </span>
-              <span className="text-slate-500 dark:text-slate-400">JSON Schema</span>
+              <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                JSON Schema
+              </span>
             </div>
             {liveSchema ? (
               <pre className="p-4 text-[11px] font-mono text-slate-700 dark:text-slate-200 overflow-auto max-h-[340px] leading-relaxed">
                 <code>{liveSchema}</code>
               </pre>
             ) : (
-              <div className="flex-1 flex items-center justify-center p-8 text-center text-xs text-slate-500 dark:text-slate-400">
-                点击右上角「调试 GET /api/rules/schema」可实时拉取服务端注册的核心插件、默认材质矩阵及接口说明。
+              <div className="flex-1 flex items-center justify-center p-8 text-center typo-caption text-slate-500 dark:text-slate-400">
+                点击右上角「调试 GET /api/rules/schema」可实时拉取服务端注册的核心插件、默认材质矩阵与接口定义。
               </div>
             )}
           </div>

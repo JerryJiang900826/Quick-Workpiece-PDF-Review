@@ -1615,12 +1615,15 @@ function buildExtensionPlugins(customRules: CustomAuditRule[]): AuditRulePlugin[
     }));
 }
 
-/** Recalculate summary counters & overall verdict after any manual edit or manual annotation */
+/** Recalculate summary counters & overall verdict after any manual edit, false-positive dismissal, or manual annotation */
 export function recalculateReportCounters(report: AuditReport): AuditReport {
-  const passCount = report.checks.filter((c) => c.status === 'pass').length;
-  const failCount = report.checks.filter((c) => c.status === 'fail').length;
-  const warningCount = report.checks.filter((c) => c.status === 'warning').length;
-  const naCount = report.checks.filter((c) => c.status === 'na').length;
+  const activeChecks = report.checks.filter((c) => c.reviewDisposition !== 'false_positive');
+  const passCount = activeChecks.filter((c) => c.status === 'pass').length;
+  const failCount = activeChecks.filter((c) => c.status === 'fail').length;
+  const warningCount = activeChecks.filter((c) => c.status === 'warning').length;
+  const naCount =
+    activeChecks.filter((c) => c.status === 'na').length +
+    report.checks.filter((c) => c.reviewDisposition === 'false_positive').length;
   const overallStatus: 'pass' | 'fail' | 'warning' =
     failCount > 0 ? 'fail' : warningCount > 0 ? 'warning' : 'pass';
 
