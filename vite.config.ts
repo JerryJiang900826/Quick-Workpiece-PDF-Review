@@ -15,12 +15,12 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: '机械设计PDF快捷审图',
-          short_name: 'PDF审图',
+          name: '加工件 PDF 快捷审图',
+          short_name: '审图 ST',
           description:
-            '面向机械设计的PDF工程图自动审核工具，支持车床件、CNC件与钣金件批量审图、材质表处/硬度核验、视图及销孔规则校验与手动批注。',
-          theme_color: '#1A56DB',
-          background_color: '#F4F6FB',
+            '面向机械设计的PDF工程图自动审核工具，支持车床件、CNC件与钣金件最多9图并发审图、材质表处/硬度核验、视图及销孔规则校验与手动批注。',
+          theme_color: '#FF6900',
+          background_color: '#F4F5F7',
           display: 'standalone',
           start_url: '/',
           scope: '/',
@@ -46,42 +46,15 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
           navigateFallbackDenylist: [/^\/api\//],
-          runtimeCaching: [
-            {
-              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'google-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'gstatic-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-          ],
+          cleanupOutdatedCaches: true,
+          skipWaiting: true,
+          clientsClaim: true,
+          runtimeCaching: [],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like

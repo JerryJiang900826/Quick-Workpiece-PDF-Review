@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, RotateCcw, Search, Trash2, Check, X, Pencil } from 'lucide-react';
+import { Check, Lock, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { IconMaterialPalette } from './EngineeringIcons';
 import {
   HardnessRequirementLocation,
   MaterialRule,
@@ -10,6 +11,8 @@ import { DEFAULT_MATERIAL_RULES, normalizeMaterialRule } from '../shared/ruleEng
 interface MaterialMatrixViewProps {
   materialRules: MaterialRule[];
   onChangeMaterialRules: (rules: MaterialRule[]) => void;
+  canEdit: boolean;
+  onRequestAdminUnlock: () => void;
 }
 
 const SURFACE_MODE_LABELS: Record<SurfaceTreatmentMode, string> = {
@@ -47,11 +50,18 @@ const EMPTY_DRAFT: DraftForm = {
   notes: '',
 };
 
+type SurfaceFilter = 'all' | SurfaceTreatmentMode;
+type HardnessFilter = 'all' | 'required' | 'forbidden' | 'none';
+
 export const MaterialMatrixView: React.FC<MaterialMatrixViewProps> = ({
   materialRules,
   onChangeMaterialRules,
+  canEdit,
+  onRequestAdminUnlock,
 }) => {
   const [search, setSearch] = useState('');
+  const [surfaceFilter, setSurfaceFilter] = useState<SurfaceFilter>('all');
+  const [hardnessFilter, setHardnessFilter] = useState<HardnessFilter>('all');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
   const [draft, setDraft] = useState<DraftForm>(EMPTY_DRAFT);
@@ -64,17 +74,27 @@ export const MaterialMatrixView: React.FC<MaterialMatrixViewProps> = ({
 
   const filteredRules = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return normalizedRules;
-    return normalizedRules.filter(
-      (r) =>
+    return normalizedRules.filter((r) => {
+      const surfMode =
+        r.surfaceTreatmentMode || (r.allowedSurfaceTreatments.length > 0 ? 'restricted' : 'any');
+      if (surfaceFilter !== 'all' && surfMode !== surfaceFilter) return false;
+      if (hardnessFilter === 'required' && r.hardnessLocation !== 'title_block' && r.hardnessLocation !== 'drawing_notes') {
+        return false;
+      }
+      if (hardnessFilter === 'forbidden' && r.hardnessLocation !== 'forbidden') return false;
+      if (hardnessFilter === 'none' && r.hardnessLocation !== 'none') return false;
+
+      if (!q) return true;
+      return (
         r.materialCode.toLowerCase().includes(q) ||
         r.aliases.some((a) => a.toLowerCase().includes(q)) ||
         r.allowedSurfaceTreatments.some((s) => s.toLowerCase().includes(q)) ||
         HARDNESS_LABELS[r.hardnessLocation].toLowerCase().includes(q) ||
-        SURFACE_MODE_LABELS[r.surfaceTreatmentMode || 'any'].toLowerCase().includes(q) ||
-        r.notes.toLowerCase().includes(q),
-    );
-  }, [normalizedRules, search]);
+        SURFACE_MODE_LABELS[surfMode].toLowerCase().includes(q) ||
+        r.notes.toLowerCase().includes(q)
+      );
+    });
+  }, [normalizedRules, search, surfaceFilter, hardnessFilter]);
 
   const startEdit = (rule: MaterialRule) => {
     const norm = normalizeMaterialRule(rule);
@@ -149,7 +169,9 @@ export const MaterialMatrixView: React.FC<MaterialMatrixViewProps> = ({
       draft.surfaceTreatmentMode === 'restricted' ? parseList(draft.surfacesText) : [];
 
     if (draft.surfaceTreatmentMode === 'restricted' && allowedSurfaceTreatments.length === 0) {
-      setFormError('已选择「限定允许表面处理」，请至少填写一项允许的表面处理，或切换为「强制不可有表处 / 不限制」');
+      setFormError(
+        '已选择「限定允许表面处理」，请至少填写一项允许的表面处理，或切换为「强制不可有表处 / 不限制」',
+      );
       return;
     }
 
@@ -198,59 +220,82 @@ export const MaterialMatrixView: React.FC<MaterialMatrixViewProps> = ({
   };
 
   const inputClass =
-    'w-full px-3 py-2 border border-[#DCE1EC] dark:border-[#394156] rounded-xl bg-white dark:bg-[#171A21] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#1A56DB] dark:focus:border-[#82B1FF] transition-colors';
+    'w-full px-3 py-1.5 text-[13px] border border-[#E2E6EE] dark:border-[#354257] rounded-md bg-white dark:bg-[#0D1117] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA] transition-colors';
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-8">
-      <div className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-[#DCE1EC] dark:border-[#2E3444]">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-            材质、表面处理与硬度匹配规范
-          </h1>
-          <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400 max-w-2xl">
-            审图引擎在解析标题栏与图面注释后，将依据此规范表自动校验材质与表处/硬度要求是否匹配。修改后即时生效并本地保存。
-          </p>
+    <div className="max-w-[1240px] mx-auto px-6 py-6 space-y-5">
+      {/* Page Header (Xiaomi HyperOS Rounded Contrast Banner) */}
+      <div className="flex flex-wrap items-center justify-between gap-4 p-5 rounded-2xl bg-white/95 dark:bg-[#141822]/95 border border-white dark:border-[#252E42]">
+        <div className="flex items-start gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-[#E4EAFF] dark:bg-[#2E1D12] border border-[#2D5BFF]/25 flex items-center justify-center shrink-0">
+            <IconMaterialPalette className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="typo-h1 text-slate-900 dark:text-slate-100">材质工艺规范矩阵</h1>
+              <span className="px-2 py-0.5 rounded-full bg-[#E4EAFF] dark:bg-[#2E1D12] text-[#2D5BFF] text-[11px] font-mono font-bold tabular-nums">
+                {normalizedRules.length} 项材质
+              </span>
+            </div>
+            <p className="mt-1 typo-body text-slate-500 dark:text-slate-400 max-w-2xl">
+              自动核验标题栏材质、表面处理与硬度标注的一致性。修改后持久化至服务端规则库，并对已审图纸即时重算。
+            </p>
+          </div>
         </div>
-        <div className="flex items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={handleResetDefaults}
-            className="m3-interactive inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#1D212B] border border-[#DCE1EC] dark:border-[#2E3444] hover:bg-[#EEF1F8] dark:hover:bg-[#262B38] rounded-xl m3-elev-1 whitespace-nowrap cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>恢复默认规范</span>
-          </button>
-          <button
-            type="button"
-            onClick={startAdd}
-            className="m3-interactive inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#1A56DB] hover:bg-[#1648B8] dark:bg-[#3B76F6] dark:hover:bg-[#5085F8] rounded-xl m3-elev-2 whitespace-nowrap cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>新增材质规范</span>
-          </button>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {canEdit ? (
+            <>
+              <button
+                type="button"
+                onClick={handleResetDefaults}
+                className="flat-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold text-slate-700 dark:text-slate-200 bg-[#F5F6FA] dark:bg-[#1B2130] border border-[#E5E8F0] dark:border-[#252E42] hover:bg-[#EBEDF3] rounded-xl whitespace-nowrap cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>恢复默认</span>
+              </button>
+              <button
+                type="button"
+                onClick={startAdd}
+                className="flat-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-semibold text-white bg-[#2D5BFF] hover:bg-[#1F46D6] rounded-xl whitespace-nowrap cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>新增材质规范</span>
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={onRequestAdminUnlock}
+              className="flat-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-semibold text-white bg-[#151821] hover:bg-[#242A3B] dark:bg-[#2D5BFF] rounded-xl whitespace-nowrap cursor-pointer"
+            >
+              <Lock className="w-3.5 h-3.5 text-[#2D5BFF] dark:text-white" />
+              <span>只读模式 · 解锁管理员</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Add / Edit Inline Editor Panel (M3 Elevated Card) */}
-      {(showAddForm || editingId) && (
-        <div className="mt-6 bg-white dark:bg-[#1D212B] border border-[#DCE1EC] dark:border-[#2E3444] rounded-2xl m3-elev-2 p-5">
-          <div className="flex items-center justify-between pb-3 border-b border-[#EEF1F8] dark:border-[#2E3444]">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+      {/* Add / Edit Inline Panel */}
+      {canEdit && (showAddForm || editingId) && (
+        <div className="bg-white dark:bg-[#141921] border border-[#2563EB]/50 rounded-md p-5">
+          <div className="flex items-center justify-between pb-3 border-b border-[#E2E6EE] dark:border-[#263040]">
+            <h2 className="typo-h2 text-slate-900 dark:text-slate-100">
               {editingId ? `编辑材质规范 · ${draft.materialCode}` : '新增材质工艺规范'}
             </h2>
             <button
               type="button"
               onClick={cancelEdit}
-              className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg cursor-pointer"
+              className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded cursor-pointer"
               aria-label="关闭表单"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-[12px]">
             <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block typo-h4 text-slate-700 dark:text-slate-300 mb-1.5">
                 材质牌号 *
               </label>
               <input
@@ -263,7 +308,7 @@ export const MaterialMatrixView: React.FC<MaterialMatrixViewProps> = ({
             </div>
 
             <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block typo-h4 text-slate-700 dark:text-slate-300 mb-1.5">
                 匹配别名（顿号、逗号或斜杠分隔）
               </label>
               <input
@@ -275,9 +320,8 @@ export const MaterialMatrixView: React.FC<MaterialMatrixViewProps> = ({
               />
             </div>
 
-            {/* Surface Treatment Mandatory Dropdown + Allowed List */}
             <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block typo-h4 text-slate-700 dark:text-slate-300 mb-1.5">
                 表面处理强制要求
               </label>
               <select
@@ -311,7 +355,7 @@ export const MaterialMatrixView: React.FC<MaterialMatrixViewProps> = ({
                       onChange={(e) =>
                         setDraft({ ...draft, allowBlankSurfaceTreatment: e.target.checked })
                       }
-                      className="rounded border-slate-300 dark:border-slate-600 text-blue-700 focus:ring-blue-600"
+                      className="rounded border-slate-300 dark:border-slate-600 text-[#2563EB]"
                     />
                     <span>允许表处栏不填或填写“无”</span>
                   </label>
@@ -319,15 +363,14 @@ export const MaterialMatrixView: React.FC<MaterialMatrixViewProps> = ({
               )}
 
               {draft.surfaceTreatmentMode === 'forbidden' && (
-                <p className="mt-2 text-[11px] text-red-700 dark:text-red-400">
+                <p className="mt-2 text-[11px] text-red-600 dark:text-red-400">
                   若标题栏填写了任何表面处理，审图将直接判定红区（材质表处配错）。
                 </p>
               )}
             </div>
 
-            {/* Hardness Mandatory Dropdown */}
             <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block typo-h4 text-slate-700 dark:text-slate-300 mb-1.5">
                 硬度标注强制要求
               </label>
               <select
@@ -355,7 +398,7 @@ export const MaterialMatrixView: React.FC<MaterialMatrixViewProps> = ({
             </div>
 
             <div className="md:col-span-2">
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block typo-h4 text-slate-700 dark:text-slate-300 mb-1.5">
                 规范说明
               </label>
               <input
@@ -369,21 +412,21 @@ export const MaterialMatrixView: React.FC<MaterialMatrixViewProps> = ({
           </div>
 
           {formError && (
-            <p className="mt-3 text-xs text-red-700 dark:text-red-400 font-medium">{formError}</p>
+            <p className="mt-3 text-[12px] text-red-600 dark:text-red-400 font-medium">{formError}</p>
           )}
 
-          <div className="mt-4 pt-3 border-t border-[#EEF1F8] dark:border-[#2E3444] flex items-center justify-end gap-2">
+          <div className="mt-4 pt-3 border-t border-[#E2E6EE] dark:border-[#263040] flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={cancelEdit}
-              className="m3-interactive px-3.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#171A21] border border-[#DCE1EC] dark:border-[#2E3444] hover:bg-[#EEF1F8] dark:hover:bg-[#262B38] rounded-xl cursor-pointer"
+              className="flat-btn px-3 py-1.5 text-[12px] font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#141921] border border-[#E2E6EE] dark:border-[#263040] hover:bg-[#F1F3F7] dark:hover:bg-[#1B222D] rounded-md cursor-pointer"
             >
               取消
             </button>
             <button
               type="button"
               onClick={saveDraft}
-              className="m3-interactive inline-flex items-center gap-1 px-4 py-1.5 text-xs font-medium text-white bg-[#1A56DB] hover:bg-[#1648B8] dark:bg-[#3B76F6] dark:hover:bg-[#5085F8] rounded-xl m3-elev-1 cursor-pointer"
+              className="flat-btn inline-flex items-center gap-1 px-3.5 py-1.5 text-[12px] font-medium text-white bg-[#2563EB] hover:bg-[#1D4ED8] rounded-md cursor-pointer"
             >
               <Check className="w-3.5 h-3.5" />
               <span>保存规范</span>
@@ -392,127 +435,196 @@ export const MaterialMatrixView: React.FC<MaterialMatrixViewProps> = ({
         </div>
       )}
 
-      {/* Search Bar & Rule Count */}
-      <div className="mt-6 flex items-center justify-between gap-4">
-        <div className="relative w-full max-w-sm">
-          <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="搜索材质牌号、别名或表面处理..."
-            className="w-full pl-10 pr-3.5 py-2 text-xs bg-white dark:bg-[#1D212B] border border-[#DCE1EC] dark:border-[#2E3444] rounded-xl m3-elev-1 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#1A56DB] dark:focus:border-[#82B1FF]"
-          />
+      {/* Search & Filter Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+          <div className="relative w-full sm:w-72">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="搜索牌号、别名、表处或说明..."
+              className="w-full pl-8 pr-3 py-1.5 text-[12px] bg-white dark:bg-[#141921] border border-[#E2E6EE] dark:border-[#263040] rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#2563EB]"
+            />
+          </div>
+
+          <select
+            value={surfaceFilter}
+            onChange={(e) => setSurfaceFilter(e.target.value as SurfaceFilter)}
+            aria-label="按表面处理筛选"
+            className="px-2.5 py-1.5 text-[12px] bg-white dark:bg-[#141921] border border-[#E2E6EE] dark:border-[#263040] rounded-md text-slate-700 dark:text-slate-200 focus:outline-none focus:border-[#2563EB]"
+          >
+            <option value="all">表处：全部</option>
+            <option value="restricted">表处：限定白名单</option>
+            <option value="forbidden">表处：强制不可有</option>
+            <option value="any">表处：不限</option>
+          </select>
+
+          <select
+            value={hardnessFilter}
+            onChange={(e) => setHardnessFilter(e.target.value as HardnessFilter)}
+            aria-label="按硬度要求筛选"
+            className="px-2.5 py-1.5 text-[12px] bg-white dark:bg-[#141921] border border-[#E2E6EE] dark:border-[#263040] rounded-md text-slate-700 dark:text-slate-200 focus:outline-none focus:border-[#2563EB]"
+          >
+            <option value="all">硬度：全部</option>
+            <option value="required">硬度：强制必含</option>
+            <option value="forbidden">硬度：强制不可有</option>
+            <option value="none">硬度：无强制要求</option>
+          </select>
         </div>
-        <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums shrink-0">
-          共 {filteredRules.length} 条材质规范
+
+        <span className="text-[12px] text-slate-500 dark:text-slate-400 font-mono tabular-nums shrink-0">
+          显示 {filteredRules.length} / {normalizedRules.length}
         </span>
       </div>
 
-      {/* Fixed-Column Aligned Engineering Spec Table (M3 Elevated Container) */}
-      <div className="mt-4 bg-white dark:bg-[#1D212B] border border-[#DCE1EC] dark:border-[#2E3444] rounded-2xl m3-elev-1 overflow-hidden">
+      {/* Xiaomi-style Rounded Engineering Spec Table */}
+      <div className="bg-white/95 dark:bg-[#141822]/95 border border-white dark:border-[#252E42] rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full table-fixed text-left border-collapse min-w-[840px]">
+          <table className="w-full table-fixed text-left border-collapse min-w-[880px]">
             <colgroup>
-              <col className="w-[14%]" />
-              <col className="w-[20%]" />
-              <col className="w-[18%]" />
-              <col className="w-[17%]" />
+              <col className="w-[13%]" />
               <col className="w-[23%]" />
+              <col className="w-[20%]" />
+              <col className="w-[15%]" />
+              <col className="w-[21%]" />
               <col className="w-[8%]" />
             </colgroup>
             <thead>
-              <tr className="bg-[#EEF1F8]/70 dark:bg-[#171A21] border-b border-[#DCE1EC] dark:border-[#2E3444] text-xs font-semibold text-slate-600 dark:text-slate-300">
-                <th className="py-3.5 px-4 align-middle whitespace-nowrap">材质牌号</th>
-                <th className="py-3.5 px-4 align-middle">识别别名</th>
-                <th className="py-3.5 px-4 align-middle">表面处理要求</th>
-                <th className="py-3.5 px-4 align-middle whitespace-nowrap">硬度要求</th>
-                <th className="py-3.5 px-4 align-middle">规则说明</th>
-                <th className="py-3.5 px-4 align-middle text-right whitespace-nowrap">操作</th>
+              <tr className="bg-[#F7F8FA] dark:bg-[#1B222D]/70 border-b border-[#E2E6EE] dark:border-[#263040] typo-h4 text-slate-600 dark:text-slate-300">
+                <th className="py-2.5 px-4 align-middle whitespace-nowrap">材质牌号</th>
+                <th className="py-2.5 px-4 align-middle">识别别名</th>
+                <th className="py-2.5 px-4 align-middle">表面处理要求</th>
+                <th className="py-2.5 px-4 align-middle whitespace-nowrap">硬度要求</th>
+                <th className="py-2.5 px-4 align-middle">规则说明</th>
+                <th className="py-2.5 px-4 align-middle text-right whitespace-nowrap">操作</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#EEF1F8] dark:divide-[#2E3444]/80 text-xs">
+            <tbody className="divide-y divide-[#E2E6EE] dark:divide-[#263040] text-[12px]">
               {filteredRules.map((rule) => {
                 const surfMode =
                   rule.surfaceTreatmentMode ||
                   (rule.allowedSurfaceTreatments.length > 0 ? 'restricted' : 'any');
 
-                const finishSummary =
-                  surfMode === 'forbidden'
-                    ? '强制不可有表处'
-                    : surfMode === 'restricted' && rule.allowedSurfaceTreatments.length > 0
-                      ? [
-                          ...rule.allowedSurfaceTreatments,
-                          ...(rule.allowBlankSurfaceTreatment ? ['不填 / 无'] : []),
-                        ].join(' / ')
-                      : rule.allowBlankSurfaceTreatment
-                        ? '不限（可不填）'
-                        : '不限（须填写）';
-
-                const hardnessClass =
-                  rule.hardnessLocation === 'forbidden'
-                    ? 'text-red-700 dark:text-red-400 font-semibold'
-                    : rule.hardnessLocation === 'none'
-                      ? 'text-slate-500 dark:text-slate-400'
-                      : 'text-[#1A56DB] dark:text-[#82B1FF] font-semibold';
+                const visibleAliases = rule.aliases.slice(0, 4);
+                const hiddenAliasesCount = Math.max(0, rule.aliases.length - visibleAliases.length);
 
                 return (
                   <tr
                     key={rule.id}
-                    className="hover:bg-[#F4F6FB]/80 dark:hover:bg-[#262B38]/60 transition-colors"
+                    className="hover:bg-[#F7F8FA] dark:hover:bg-[#1B222D]/50 transition-colors"
                   >
-                    <td className="py-3.5 px-4 align-top font-mono font-semibold text-slate-900 dark:text-slate-100 break-words">
+                    <td className="py-3 px-4 align-top font-mono font-bold text-[13px] text-slate-900 dark:text-slate-100 break-words">
                       {rule.materialCode}
+                      {rule.pendingSetup && (
+                        <span className="ml-2 align-middle inline-block rounded-full bg-[#FFE8CC] dark:bg-[#4A2E0B] px-2 py-0.5 font-sans text-[11px] font-bold text-[#8A4300] dark:text-[#FFC27A]">
+                          待管理员设置
+                        </span>
+                      )}
                     </td>
-                    <td className="py-3.5 px-4 align-top font-mono text-slate-500 dark:text-slate-400 break-words leading-relaxed">
-                      {rule.aliases.join(' · ')}
+
+                    {/* Compact Tag Aliases */}
+                    <td className="py-3 px-4 align-top" title={rule.aliases.join(' · ')}>
+                      <div className="flex flex-wrap gap-1">
+                        {visibleAliases.map((alias) => (
+                          <span
+                            key={alias}
+                            className="px-1.5 py-0.5 rounded bg-[#F1F3F7] dark:bg-[#1B222D] border border-[#E2E6EE] dark:border-[#263040] font-mono text-[11px] text-slate-600 dark:text-slate-300"
+                          >
+                            {alias}
+                          </span>
+                        ))}
+                        {hiddenAliasesCount > 0 && (
+                          <span className="px-1.5 py-0.5 rounded bg-white dark:bg-[#141921] border border-dashed border-[#CBD2DF] dark:border-[#354257] font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                            +{hiddenAliasesCount}
+                          </span>
+                        )}
+                      </div>
                     </td>
-                    <td
-                      className={`py-3.5 px-4 align-top leading-relaxed break-words ${
-                        surfMode === 'forbidden'
-                          ? 'text-red-700 dark:text-red-400 font-semibold'
-                          : 'text-slate-800 dark:text-slate-200 font-medium'
-                      }`}
-                    >
-                      {finishSummary}
+
+                    {/* Surface Treatment Semantic Badge / Chips */}
+                    <td className="py-3 px-4 align-top">
+                      {surfMode === 'forbidden' ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded border border-red-200 dark:border-red-900/70 bg-red-50 dark:bg-red-950/40 text-[11px] font-semibold text-red-700 dark:text-red-300">
+                          强制不可有表处
+                        </span>
+                      ) : surfMode === 'restricted' && rule.allowedSurfaceTreatments.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {rule.allowedSurfaceTreatments.map((s) => (
+                            <span
+                              key={s}
+                              className="px-1.5 py-0.5 rounded border border-[#CBD2DF] dark:border-[#354257] bg-white dark:bg-[#1B222D] text-[11px] font-medium text-slate-800 dark:text-slate-200"
+                            >
+                              {s}
+                            </span>
+                          ))}
+                          {rule.allowBlankSurfaceTreatment && (
+                            <span className="px-1.5 py-0.5 rounded border border-dashed border-[#CBD2DF] dark:border-[#354257] text-[11px] text-slate-500 dark:text-slate-400">
+                              可不填/无
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-slate-500 dark:text-slate-400">
+                          {rule.allowBlankSurfaceTreatment ? '不限（可留空）' : '不限（须填写）'}
+                        </span>
+                      )}
                     </td>
-                    <td className="py-3.5 px-4 align-top leading-relaxed">
-                      <span className={hardnessClass}>
-                        {HARDNESS_LABELS[rule.hardnessLocation]}
-                      </span>
+
+                    {/* Hardness Semantic Badge */}
+                    <td className="py-3 px-4 align-top">
+                      {rule.hardnessLocation === 'forbidden' ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded border border-red-200 dark:border-red-900/70 bg-red-50 dark:bg-red-950/40 text-[11px] font-semibold text-red-700 dark:text-red-300">
+                          强制不可有硬度
+                        </span>
+                      ) : rule.hardnessLocation === 'none' ? (
+                        <span className="text-slate-500 dark:text-slate-400">无强制要求</span>
+                      ) : (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded border border-[#BFDBFE] dark:border-[#2563EB]/50 bg-[#EFF4FF] dark:bg-[#17253D] text-[11px] font-semibold text-[#1E40AF] dark:text-[#93C5FD]">
+                          {HARDNESS_LABELS[rule.hardnessLocation]}
+                        </span>
+                      )}
                     </td>
-                    <td className="py-3.5 px-4 align-top text-slate-600 dark:text-slate-300 leading-relaxed break-words">
+
+                    <td className="py-3 px-4 align-top text-slate-600 dark:text-slate-300 leading-relaxed break-words">
                       {rule.notes}
                     </td>
-                    <td className="py-3.5 px-4 align-top text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => startEdit(rule)}
-                          className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-[#1A56DB] dark:hover:text-[#82B1FF] hover:bg-[#D8E5FF]/50 dark:hover:bg-[#1B386E]/60 rounded-lg transition-colors cursor-pointer"
-                          title="编辑"
-                          aria-label={`编辑 ${rule.materialCode}`}
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(rule.id)}
-                          className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-red-700 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-lg transition-colors cursor-pointer"
-                          title="删除"
-                          aria-label={`删除 ${rule.materialCode}`}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+
+                    <td className="py-3 px-4 align-top text-right whitespace-nowrap">
+                      {canEdit ? (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => startEdit(rule)}
+                            className="flat-btn p-1.5 text-slate-500 dark:text-slate-400 hover:text-[#2563EB] dark:hover:text-[#60A5FA] hover:bg-[#EFF4FF] dark:hover:bg-[#17253D] rounded cursor-pointer"
+                            title="编辑"
+                            aria-label={`编辑 ${rule.materialCode}`}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(rule.id)}
+                            className="flat-btn p-1.5 text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 rounded cursor-pointer"
+                            title="删除"
+                            aria-label={`删除 ${rule.materialCode}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-slate-400 dark:text-slate-500">只读</span>
+                      )}
                     </td>
                   </tr>
                 );
               })}
+
               {filteredRules.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-slate-500 dark:text-slate-400">
-                    未找到匹配的材质规范，可清空搜索词或新增材质规范。
+                  <td colSpan={6} className="py-12 text-center text-slate-500 dark:text-slate-400">
+                    未找到匹配的材质规范，请调整筛选条件或新增材质。
                   </td>
                 </tr>
               )}

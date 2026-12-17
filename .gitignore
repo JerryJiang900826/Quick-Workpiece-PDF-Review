@@ -1,11 +1,8 @@
 node_modules/
-build/
 dist/
-dev-dist/
-coverage/
-.DS_Store
+data/
+.env
+.env.local
 *.log
-.env*
-!.env.example
-public/assets/aistudio/
-
+.DS_Store
+Thumbs.db
